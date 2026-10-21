@@ -1,8 +1,8 @@
 # API — Phase 1 (verified against code)
 
-> Base: `http://localhost:3001/api/v1`. No auth headers in Phase 1.
+> Base: `http://localhost:3000/api/v1`. No auth headers in Phase 1.
 > Sources: `backend/src/app.js`, `modules/talk-now/routes.js` + `service.js`,
-> `modules/session/routes.js` + `service.js`, `common/store.js`.
+> `modules/session/routes.js` + `service.js`, `common/db.js`, `common/live.js`.
 > If this file and the code disagree, the code wins — then fix this file.
 
 ## Endpoints
@@ -10,7 +10,7 @@
 ### `GET /health`
 
 ```powershell
-Invoke-RestMethod http://localhost:3001/api/v1/health
+Invoke-RestMethod http://localhost:3000/api/v1/health
 ```
 
 → `{ok, phase: 1, scope: "talk-now", time}`
@@ -20,7 +20,7 @@ Invoke-RestMethod http://localhost:3001/api/v1/health
 Body: `{device_uuid*, nickname?, lang?=hi (hi|en), gender_pref?}`
 
 ```powershell
-Invoke-RestMethod -Method Post http://localhost:3001/api/v1/talk-now/join `
+Invoke-RestMethod -Method Post http://localhost:3000/api/v1/talk-now/join `
   -ContentType "application/json" `
   -Body '{"device_uuid":"demo-dev-1","nickname":"QuietFox12","lang":"hi"}'
 ```
@@ -86,16 +86,18 @@ Body: `{helped_vote?: bool}`
 
 → `{queue_len, online_listeners, cases}`. No auth in Phase 1. Will become a real JWT-guarded dashboard in Phase 2.
 
-## In-memory ↔ Postgres/Redis mapping
+## Postgres ↔ Redis split (live, Phase 1.5)
 
-| Phase 1 (store.js) | Real thing (specs/DesignER.md §§4, 8) |
-|--------------------|-------------------------------|
-| `devices.last_free_at` | Redis `free:device:{uuid}` EX 86400 |
-| `queue[]` | Redis LIST `queue:talk-now` |
-| `listenersOnline` | Redis `listener:{id}:online` EX 60 |
-| `cases / sessions / messages` Maps | PG tables `devices, cases, sessions, messages` |
+| State | Lives in | Notes |
+|-------|----------|-------|
+| `devices` (incl `last_free_at`) | PG `devices` (+ Redis `free:device:{uuid}` EX 86400 as the live guard) | PG is truth; Redis enforces the 24 h window |
+| queue | Redis LIST `pb:queue:talk-now` (positions via `LPOS`) | PG `cases(status=queued, risk<>high)` is the durable set; boot rehydrates Redis from it |
+| `listener presence` | Redis ZSET `pb:listeners:online` (heartbeat = `ZADD`, prune >90 s) | `online_count` ≈ `ZCARD` |
+| `cases / sessions / messages` | PG tables (`backend/schema.sql`) | message bodies plaintext till Phase 2 encryption |
 
-Swap path: create `schema.sql` from `specs/DesignER.md` §4 DDL, add `pg` dep, replace `store.js` functions 1:1. API contracts stay identical.
+Schema deviations (free-form Phase 1 ids): `devices.device_uuid` TEXT,
+`cases.nickname` + `cases.session_id` inline, `sessions.listener_id` TEXT.
+Full spec DDL: `specs/DesignER.md` §4; P2 tables come from there when built.
 
 ## Deliberately absent (Phase 2+)
 

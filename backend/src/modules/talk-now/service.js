@@ -1,7 +1,9 @@
-// TalkNow service: join + status + triage. Pure rules, no Express here (testable).
-const { v4: uuid } = require("uuid");
+// TalkNow service: join + status + triage.
+// PG = truth (devices/cases). Redis (common/live) = routing (free window, queue, presence).
 const config = require("../../config");
-const store = require("../../common/store");
+const db = require("../../common/db");
+const live = require("../../common/live");
+const { randomNickname } = require("../../common/store");
 
 function isTalkHours(date = new Date()) {
   // Compare in IST (UTC+5:30)
@@ -18,75 +20,99 @@ function nextSlotIso() {
   return ist.toISOString();
 }
 
-function join({ device_uuid, nickname, lang = "hi", gender_pref = null }) {
-  if (!device_uuid) { const e = new Error("device_uuid required"); e.status = 400; throw e; }
-  if (!["hi", "en"].includes(lang)) { const e = new Error("lang must be hi|en"); e.status = 400; throw e; }
-
-  let dev = store.devices.get(device_uuid);
-  if (!dev) {
-    dev = { device_uuid, nickname: nickname || store.randomNickname(), lang, gender_pref, last_free_at: null, created_at: store.nowIso() };
-    store.devices.set(device_uuid, dev);
-  }
-  // 1 free / 24h guard (mirrors Redis free:device:{uuid})
-  if (dev.last_free_at) {
-    const elapsed = (Date.now() - new Date(dev.last_free_at).getTime()) / 1000;
-    if (elapsed < config.freeWindowSec) {
-      const e = new Error("free limit");
-      e.status = 429; e.code = "FREE_LIMIT";
-      e.retry_after_sec = Math.ceil(config.freeWindowSec - elapsed);
-      throw e;
-    }
-  }
-  if (store.queue.length >= config.queueCap) {
-    const e = new Error("queue full"); e.status = 429; e.code = "QUEUE_FULL"; throw e;
-  }
-
-  dev.nickname = nickname || dev.nickname || store.randomNickname();
-  dev.lang = lang; dev.gender_pref = gender_pref;
-  dev.last_free_at = store.nowIso();
-
-  const case_id = uuid();
-  const c = {
-    id: case_id, anon_device_uuid: device_uuid, nickname: dev.nickname,
-    lang, gender_pref, risk: "low", status: "queued",
-    created_at: store.nowIso(), updated_at: store.nowIso(), session_id: null,
-  };
-  store.cases.set(case_id, c);
-  store.queue.push(case_id);
-
-  const online_count = store.listenersOnline.size || 1; // show 1 in dev so UI feels alive
-  const position = store.queue.indexOf(case_id) + 1;
-  const eta_min = Math.max(1, Math.ceil((position * 9) / online_count)); // avg 9m handle
-  return { case_id, nickname: dev.nickname, position, online_count, eta_min, hours_open: isTalkHours(), next_slot: isTalkHours() ? null : nextSlotIso() };
+function fail(status, message, extra = {}) {
+  const e = new Error(message);
+  e.status = status;
+  Object.assign(e, extra);
+  throw e;
 }
 
-function status(case_id) {
-  const c = store.cases.get(case_id);
-  if (!c) { const e = new Error("case not found"); e.status = 404; throw e; }
-  const online_count = store.listenersOnline.size || 1;
-  const position = store.queue.includes(case_id) ? store.queue.indexOf(case_id) + 1 : 0;
-  const eta_min = position ? Math.max(1, Math.ceil((position * 9) / online_count)) : 0;
+function etaFor(position, online) {
+  return position ? Math.max(1, Math.ceil((position * 9) / online)) : 0; // avg 9m handle
+}
+
+async function join({ device_uuid, nickname, lang = "hi", gender_pref = null }) {
+  if (!device_uuid) fail(400, "device_uuid required");
+  if (!["hi", "en"].includes(lang)) fail(400, "lang must be hi|en");
+  if ((await live.queueLen()) >= config.queueCap) {
+    fail(429, "queue full", { code: "QUEUE_FULL" });
+  }
+  // Reserve the free slot up front (SET NX EX 24h); released if PG fails below.
+  await live.reserveFree(device_uuid, config.freeWindowSec);
+
+  const client = await db.pool.connect();
+  try {
+    await client.query("BEGIN");
+    let { rows } = await client.query("SELECT * FROM devices WHERE device_uuid = $1", [device_uuid]);
+    let dev = rows[0];
+    if (!dev) {
+      const nick = nickname || randomNickname();
+      ({ rows } = await client.query(
+        "INSERT INTO devices (device_uuid, nickname, lang, gender_pref, last_free_at) VALUES ($1,$2,$3,$4,now()) RETURNING *",
+        [device_uuid, nick, lang, gender_pref]
+      ));
+      dev = rows[0];
+    } else {
+      await client.query(
+        "UPDATE devices SET nickname=$2, lang=$3, gender_pref=$4, last_free_at=now() WHERE device_uuid=$1",
+        [device_uuid, nickname || dev.nickname, lang, gender_pref]
+      );
+    }
+    const nick = nickname || dev.nickname || randomNickname();
+    ({ rows } = await client.query(
+      "INSERT INTO cases (anon_device_uuid, nickname, lang, gender_pref) VALUES ($1,$2,$3,$4) RETURNING id",
+      [device_uuid, nick, lang, gender_pref]
+    ));
+    await client.query("COMMIT");
+    const case_id = rows[0].id;
+    await live.queuePush(case_id);
+    const position = (await live.queueRank(case_id)) ?? 1;
+    const online = (await live.onlineCount()) || 1; // show 1 in dev so UI feels alive
+    return {
+      case_id, nickname: nick, position,
+      online_count: online, eta_min: etaFor(position, online),
+      hours_open: isTalkHours(), next_slot: isTalkHours() ? null : nextSlotIso(),
+    };
+  } catch (e) {
+    await client.query("ROLLBACK");
+    await live.releaseFree(device_uuid);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+async function status(case_id) {
+  const { rows } = await db.query("SELECT * FROM cases WHERE id = $1", [case_id]);
+  const c = rows[0];
+  if (!c) fail(404, "case not found");
+  const online = (await live.onlineCount()) || 1;
+  let position = 0;
+  if (c.status === "queued" && c.risk !== "high") {
+    position = await live.queueRankOrPush(c.id);
+  }
   return {
-    case_id, status: c.status, position, online_count, eta_min,
+    case_id: c.id, status: c.status, position,
+    online_count: online, eta_min: etaFor(position, online),
     hours_open: isTalkHours(), next_slot: isTalkHours() ? null : nextSlotIso(),
     risk: c.risk, session_id: c.session_id,
     sos: [{ name: "Partner Helpline", phone: "1800-XXX-XXXX" }],
   };
 }
 
-// Triage: skippable, never blocks. high -> SOS path, no queue match.
-function triage({ case_id, unsafe_self = "skip" }) {
-  const c = store.cases.get(case_id);
-  if (!c) { const e = new Error("case not found"); e.status = 404; throw e; }
+// Triage: skippable, never blocks. high -> SOS path, leaves the queue.
+async function triage({ case_id, unsafe_self = "skip" }) {
+  const { rows } = await db.query("SELECT * FROM cases WHERE id = $1", [case_id]);
+  const c = rows[0];
+  if (!c) fail(404, "case not found");
   if (unsafe_self === "yes") {
-    c.risk = "high"; c.updated_at = store.nowIso();
-    // remove from queue: high-risk bypasses Uber-match
-    const i = store.queue.indexOf(case_id);
-    if (i >= 0) store.queue.splice(i, 1);
+    await db.query("UPDATE cases SET risk='high' WHERE id=$1", [case_id]);
+    await live.queueRemove(case_id);
     return { action: "sos", helplines: [{ name: "Partner Helpline", phone: "1800-XXX-XXXX" }], auto_page: true };
   }
-  c.risk = unsafe_self === "no" ? "low" : c.risk;
-  c.updated_at = store.nowIso();
+  if (unsafe_self === "no") {
+    await db.query("UPDATE cases SET risk='low' WHERE id=$1", [case_id]);
+  }
   return { action: "queue" };
 }
 

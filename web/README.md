@@ -1,7 +1,10 @@
 # web — Next.js UI (ported from `psychbridge_frontend`, Vercel removed)
 
-> Routes: `/` listener desk · `/seeker` seeker Talk Now · `/login` sign-in ·
-> `/admin` coordinator. All wired to the Phase 1 backend API (`web/lib/api.ts`).
+> Routes: `/` listener desk · `/listener`, `/listener/dashboard` (same desk) ·
+> `/seeker` + `/seeker/dashboard` seeker portal with live Talk Now ·
+> `/login` sign-in (listener OTP, coordinator passcode) ·
+> `/admin` + `/admin/dashboard` coordinator (passcode-gated).
+> All wired to the Phase 1 backend API (`web/lib/api.ts`).
 
 ## Run (local, no Vercel)
 

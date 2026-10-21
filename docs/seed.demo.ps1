@@ -2,7 +2,7 @@
 .SYNOPSIS
   Seeds a Phase 1 demo journey: join -> status -> triage -> accept -> chat -> end.
 .DESCRIPTION
-  Backend must be running (cd backend; npm run dev).
+  Backend must be running (docker compose up -d, or cd backend; npm run dev).
   Uses a fresh device_uuid every run so the 1-free/24h guard never blocks re-runs.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1
@@ -10,7 +10,7 @@
   powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1 -Lang hi -Nickname QuietFox12 -Vote true
 #>
 param(
-  [string]$Base = "http://localhost:3001/api/v1",
+  [string]$Base = "http://localhost:3000/api/v1",
   [string]$Lang = "hi",
   [string]$Nickname = "QuietFox12",
   [ValidateSet("yes", "no", "skip")]

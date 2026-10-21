@@ -7,10 +7,13 @@ Anon 8–10 min chat, queue, triage, post-help vote. No login, no payments, no v
 | Area | Files | Status |
 |------|-------|--------|
 | Boot / wiring / config | `backend/src/index.js`, `app.js`, `config.js` | ✅ |
-| Store (in-memory, PG-shaped) | `backend/src/common/store.js` | ✅ |
+| PG truth (devices/cases/sessions/messages) | `backend/schema.sql`, `src/common/db.js` | ✅ |
+| Redis live (presence/queue/free-window) | `src/common/live.js` | ✅ |
 | Talk Now: join / status / triage | `backend/src/modules/talk-now/` | ✅ FR-01…09, FR-47 |
 | Session: accept / messages / end | `backend/src/modules/session/` | ✅ FR-03/04, FR-10…12 (polling; no sockets) |
-| Test UI | `frontend/index.html` | ✅ |
+| 3-link UI (seeker/pro/admin, 1 codebase) | `frontend/src/App.jsx` | ✅ |
+| Listener desk (12/12 P0: avail, clients, sort, schedule, session, after, greet, wrap, supervisor, breather, impact, boundaries) | `frontend/src/App.jsx` (Listener) | ✅ |
+| Docker stack (PG + Redis + backend + nginx) | `docker-compose.yml`, `*/Dockerfile` | ✅ |
 | Docs | `docs/` | ✅ (this folder) |
 
 Rules enforced: 1 free / device / 24 h · Talk-Hours soft window · high-risk bypasses queue ·
@@ -28,7 +31,7 @@ Folders exist with `TODO.md` only. Specs in `specs/DesignER.md` §7.
 
 ## Phase 3+ — not started
 
-Platform fee, LiveKit audio/video, stealth app (PIN/biometric/blur), coordinator dashboard, e-Rx, Postgres + Redis swap.
+Platform fee, LiveKit audio/video, stealth app (PIN/biometric/blur), e-Rx, message encryption at rest.
 
 Build order and exit criteria: `specs/design.md` §10, `specs/DesignER.md` §11.
 Open blockers before Beta: volunteer-vs-paid listeners, 2-vs-3 hops, contribution split,

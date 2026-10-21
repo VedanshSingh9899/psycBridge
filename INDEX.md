@@ -23,6 +23,7 @@
 | [docs/specs/requirements.md](docs/specs/requirements.md) | SRS — FR-01…FR-53, NFR-01…NFR-11, pilot metrics, open questions |
 | [docs/specs/design.md](docs/specs/design.md) | System design — modules, flows, queue/Redis, build order |
 | [docs/specs/DesignER.md](docs/specs/DesignER.md) | Detailed design + ER — **wins on conflict**; full DDL, sequences, masking matrix |
+| [docs/specs/AuthFlow.md](docs/specs/AuthFlow.md) | Professional login + registration flow (Urban Company-style, idea-stage) |
 
 ## 💡 Ideas (where it came from)
 

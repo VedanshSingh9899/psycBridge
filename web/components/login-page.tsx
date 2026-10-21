@@ -89,6 +89,7 @@ export default function LoginPage() {
           <div className="login-divider"><span>or</span></div>
           <Link href="/seeker" style={{ textDecoration: 'none' }}><Button variant="outline" className="guest-button"><LockKeyhole data-icon="inline-start" /> Continue as seeker</Button></Link>
           <p className="login-footer">By continuing, you agree to our privacy-first care guidelines.</p>
+          <p className="login-footer"><Link href="/professional/register" style={{ color: '#a89cff', textDecoration: 'none' }}>Psychologist / psychiatrist?</Link> Register your practice at <Link href="/professional/register" style={{ color: '#a89cff', textDecoration: 'none' }}>psycBridge Network</Link>.</p>
         </div>
       </section>
     </main>

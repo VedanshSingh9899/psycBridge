@@ -19,10 +19,28 @@ app.get("/api/v1/health", (req, res) => res.json({ ok: true, phase: 1, scope: "t
 app.use("/api/v1/talk-now", talkNow);
 app.use("/api/v1", session); // mounts /talk-now/accept, /session/:id/messages, /sessions/:id/end
 
-// Minimal coordinator peek for Phase 1 testing (no auth yet)
-app.get("/api/v1/coordinator/queue", (req, res) => {
-  const store = require("./common/store");
-  res.json({ queue_len: store.queue.length, online_listeners: [...store.listenersOnline.keys()], cases: store.queue.map((id) => store.cases.get(id)) });
+// Minimal coordinator peek for Phase 1 testing (no auth yet).
+// Order comes from Redis queue:talk-now; rows from PG (skips stale ids).
+app.get("/api/v1/coordinator/queue", async (req, res) => {
+  const db = require("./common/db");
+  const live = require("./common/live");
+  const ids = await live.queueList();
+  let rows = [];
+  if (ids.length) {
+    const r = await db.query(
+      `SELECT id, anon_device_uuid, nickname, lang, gender_pref, risk, status,
+              created_at, updated_at, session_id FROM cases WHERE id = ANY($1)`,
+      [ids]
+    );
+    const byId = new Map(r.rows.map((c) => [String(c.id), c]));
+    rows = ids.map((id) => byId.get(String(id))).filter(Boolean)
+      .filter((c) => c.status === "queued" && c.risk !== "high");
+  }
+  res.json({
+    queue_len: rows.length,
+    online_listeners: await live.onlineList(),
+    cases: rows,
+  });
 });
 
 // 404

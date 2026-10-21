@@ -10,11 +10,36 @@ Screens (V1 only):
 3. Session — alias + lang + triage flag only (no PII), timer `6 min left`, chat, End. No name/photo/phone ever.
 4. After — `Offer follow-up / Close`, `Mark Full when tired`, private end-notes (not shown to seeker).
 
-Design musts: desktop+mobile desk, big touch targets, queue-empty state `Nobody waiting, stay Available`, gentle burnout copy, supervised-listener flag for SOS cases.
+## Priority order (frozen)
 
-## Later B: Doctor Pro (Phase 2, not now)
+P0 listener-seeker first. Circle etc are P2, not now.
 
-Personas P2 senior (pass vibe-mismatch fast) + P3 junior (want warm cases).
-Screens to design later: profile fee/slots/modality/lang/status, My Circle 5-10, Brief packet 2-min form, inbound masked preview Yes/No/Suggest C, ownership stays till Yes+consent, max 3 pending.
+### P0 — Listener-seeker relation (design now)
 
-Don't design B now. Note it so V1 desk doesn't block it: keep left nav slot for Circle/Brief/Bookings.
+1. Availability switch — `Available / Full / Paused` big on top, one tap. Full = hidden from routing. Burnout guard.
+2. My Clients (owned) — alias + lang + risk + last contact only. No name/phone/photo. Owner = me, hop count shown.
+3. Priority auto-sort — high-risk + stuck on top, then longest waiting, then follow-ups due. No manual sorting.
+4. Schedule — Talk Hours 7-11pm, slots, follow-up bookings, `Space for X` + pause.
+5. Session view — alias only, timer, chat, End. SOS flag shows supervised badge + helpline when triage high.
+6. After session — `Offer follow-up / Close`, private end-notes (only me, feeds future Brief).
+7. Greet context — before Accept: wait time, first-time/returning, lang, triage flag.
+8. Wrap script — at 8 min show copy-paste close line: 2 min left + one small next step.
+9. Ask supervisor — one-tap ping for hard/SOS cases.
+10. Auto-breather — after 3 chats in a row, auto Paused 10 min.
+11. Impact strip — private helped-count + 👍 rate. No leaderboard.
+12. Boundaries chip — in-session `Listener, not doctor — no diagnosis/meds`.
+
+### P1 — Inbound (design light, build next)
+
+Pending Briefs others sent me. Cap 3 max, masked preview only: issue type, age-band, lang, risk, scores. `Yes / No / Suggest C` in <60 sec.
+
+### P2 — Circle etc (note slot only, not now)
+
+My Circle 5-10, 2-tap refer, Brief packet 2-min form, ownership handoff. Keep left nav slot empty for it. Don't design now.
+
+### Side quest — decor later, liked, not now
+
+- Report / block — 1-tap spam/abuse, goes to admin.
+- Silence nudge — quiet 2 min → `still there? take your time`.
+- Shadow mode — new volunteer watches 2 read-only before Accept unlocks.
+- Night recap — 11pm `today 4 chats, 1 follow-up, 0 SOS`.

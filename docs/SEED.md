@@ -1,16 +1,12 @@
-# SEED — demo data for Phase 1
+# SEED — demo data for Phase 1.5
 
-> Phase 1 has no seed files to load and no DB — the store is in-memory Maps.
-> "Seeding" = hitting the API to create a realistic demo state. Two ways below.
+> No seed files to load — "seeding" = hitting the API to create a realistic
+> demo state. Rows persist in PG; re-runs just add more rows. Two ways below.
 
 ## Option A — one-click script (recommended)
 
 ```powershell
-# terminal 1: backend running
-cd backend
-npm run dev
-
-# terminal 2: seed a full seeker journey
+# stack running (docker compose up -d), then seed a full seeker journey:
 powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1
 ```
 
@@ -21,11 +17,11 @@ Optional args:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1 -Lang hi -Nickname QuietFox12 -Vote true
-powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1 -Base http://localhost:3001/api/v1 -Triage yes
+powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1 -Base http://localhost:3000/api/v1 -Triage yes
 ```
 
 - `-Triage yes` demos the SOS path (case leaves queue; accept will then `409` — that's the expected behavior, the script prints it and stops).
-- All IDs printed at the end can be pasted into `frontend/index.html` flows or curl.
+- All IDs printed at the end can be pasted into the frontend flows or curl.
 
 ## Option B — manual curl (same steps, full control)
 
@@ -49,9 +45,10 @@ Replace with the real partner helpline before any pilot with real users.
 
 ## Reset
 
-Restart the backend — memory wipes. There is nothing else to clean.
+Docker: `docker compose down -v` wipes PG + Redis volumes. Backend restart alone
+keeps data now (volumes persist).
 
 ## Coming in Phase 2 (not seedable yet)
 
 6 test doctors with circles, 50 test devices, stuck-case fixtures.
-Full fixture list is spec'd in `specs/DesignER.md` §11 step 11 — build the seed script for it when Postgres lands.
+Full fixture list is spec'd in `specs/DesignER.md` §11 step 11 — build the seed script for it with the P2 tables.

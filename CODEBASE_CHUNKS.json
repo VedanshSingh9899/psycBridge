@@ -1,0 +1,124 @@
+[
+  {
+    "chunk_id": "CHUNK:SYS_OVERVIEW",
+    "title": "System Overview, Philosophy & Scope",
+    "semantic_tags": ["psycbridge", "overview", "mission", "teletherapy", "mental-health-india", "anonymous-first", "care-graph", "stealth-mode"],
+    "file_places": [
+      "README.md",
+      "INDEX.md",
+      "docs/PHASES.md",
+      "docs/specs/requirements.md"
+    ],
+    "dense_summary": "psycBridge is an anonymous-first mental health teletherapy platform tailored for India. Eliminates intake friction: no photo ID, phone number, or forced forms. Users get 1-tap connection to qualified listeners/doctors for an 8-10 min free chat/audio session within 7-11 PM IST operating hours. Phase 1 focuses on Talk Now live queue and ephemeral chat. Phase 2 introduces doctor Circles, Brief forwarding, and Care Graph referrals where files transfer without bouncing the patient.",
+    "symbols": ["Talk Now", "Circles", "Briefs", "Care Graph", "FR-01..FR-53", "NFR-01..NFR-11"]
+  },
+  {
+    "chunk_id": "CHUNK:CONFIG_ENV",
+    "title": "Configuration, Environment & Tunables",
+    "semantic_tags": ["config", "environment-variables", "ports", "session-limits", "talk-hours", "rate-limiting", "timeouts"],
+    "file_places": [
+      "backend/src/config.js",
+      ".env.example",
+      "docker-compose.yml"
+    ],
+    "dense_summary": "Centralized configuration parameters. Defines port (default 3000), databaseUrl (Postgres 5432), redisUrl (Redis 6379), talkHours (19:00 to 23:00 IST), freeWindowSec (86400s / 24h per device), sessionWrapMin (8 min warning), sessionMaxMin (10 min hard cutoff), queueCap (50 concurrent users), queueTimeoutMin (15m), and messageExpiryH (48h auto-burn).",
+    "symbols": ["config.port", "config.talkHours", "config.freeWindowSec", "config.sessionWrapMin", "config.sessionMaxMin", "config.queueCap"]
+  },
+  {
+    "chunk_id": "CHUNK:DB_SCHEMA_PG",
+    "title": "PostgreSQL Data Models & Relational Schemas",
+    "semantic_tags": ["postgresql", "schema", "tables", "ddl", "devices", "cases", "sessions", "messages", "triggers", "indexes", "ephemeral-burn"],
+    "file_places": [
+      "backend/schema.sql",
+      "backend/src/common/db.js"
+    ],
+    "dense_summary": "Primary relational persistence layer using pgcrypto. Tables include: 'devices' (tracks anon device UUID, nickname, lang hi|en, last_free_at), 'cases' (tracks case UUID, anon_device_uuid, risk low|med|high, status queued|in_talk|post_help|..., session_id, updated_at trigger), 'sessions' (case_id, listener_id, channel chat|audio, started_at, ended_at, duration_sec, helped_vote boolean), and 'messages' (session_id, sender seeker|listener, body_encrypted plaintext in P1, expires_at 48h TTL). Background sweeper deletes expired messages hourly.",
+    "symbols": ["devices", "cases", "sessions", "messages", "trg_cases_touch", "db.pool", "db.query", "db.startSweepers"]
+  },
+  {
+    "chunk_id": "CHUNK:LIVE_REDIS",
+    "title": "Redis Live Routing, Presence & Ephemeral Queues",
+    "semantic_tags": ["redis", "live-routing", "ephemeral-state", "fifo-queue", "listener-presence", "heartbeat", "zset", "free-window-lock"],
+    "file_places": [
+      "backend/src/common/live.js"
+    ],
+    "dense_summary": "Handles live routing state and concurrency locks in Redis. 'pb:listeners:online' (ZSET) tracks listener heartbeats with 90s auto-pruning. 'pb:queue:talk-now' (LIST) maintains FIFO queue of waiting case UUIDs with rank and position calculation. 'pb:free:device:{uuid}' (STRING EX 86400) provides atomic distributed lock for 1 free session per device per 24 hours.",
+    "symbols": ["live.heartbeat", "live.onlineCount", "live.queuePush", "live.queueRemove", "live.queueRank", "live.reserveFree", "live.releaseFree"]
+  },
+  {
+    "chunk_id": "CHUNK:BACKEND_APP",
+    "title": "Express Application & Global Routes",
+    "semantic_tags": ["express", "app", "cors", "healthcheck", "coordinator-queue", "json-parser", "middleware"],
+    "file_places": [
+      "backend/src/app.js",
+      "backend/src/index.js"
+    ],
+    "dense_summary": "Express server entry point. Configures JSON body parser (32kb limit), CORS for cross-origin development, GET /api/v1/health status endpoint, and GET /api/v1/coordinator/queue (aggregates Redis queue list with PostgreSQL case records and active listeners for coordinator monitoring).",
+    "symbols": ["app", "/api/v1/health", "/api/v1/coordinator/queue"]
+  },
+  {
+    "chunk_id": "CHUNK:MOD_TALK_NOW",
+    "title": "Talk Now Module: Join, Status & Safety Triage",
+    "semantic_tags": ["talk-now", "api-endpoints", "join", "status", "triage", "emergency-sos", "queue-admission", "eta-calculation"],
+    "file_places": [
+      "backend/src/modules/talk-now/routes.js",
+      "backend/src/modules/talk-now/service.js"
+    ],
+    "dense_summary": "Handles seeker queue entry and triage safety checks. POST /api/v1/talk-now/join validates device, checks queue capacity (<50), reserves 24h free lock, creates device/case records, pushes to Redis queue, and calculates ETA based on active listeners. GET /api/v1/talk-now/status returns real-time position. POST /api/v1/talk-now/triage processes safety prompt; if 'yes', marks risk='high', purges case from normal queue, and returns emergency helpline SOS details.",
+    "symbols": ["svc.join", "svc.status", "svc.triage", "/talk-now/join", "/talk-now/status", "/talk-now/triage"]
+  },
+  {
+    "chunk_id": "CHUNK:MOD_SESSION",
+    "title": "Session Module: Listener Accept, Chat & End Lifecycle",
+    "semantic_tags": ["session", "listener-accept", "chat-messages", "heartbeat", "session-end", "ratings", "wrap-warning"],
+    "file_places": [
+      "backend/src/modules/session/routes.js",
+      "backend/src/modules/session/service.js"
+    ],
+    "dense_summary": "Manages active chat sessions. POST /api/v1/availability heartbeats listeners. POST /api/v1/talk-now/accept transitions case from 'queued' to 'in_talk', generates session, removes case from Redis queue, and returns 8m/10m timeouts (rejects high-risk cases with 409). GET/POST /api/v1/session/:id/messages facilitates polling-based chat with 48h TTL. POST /api/v1/sessions/:id/end terminates session, records duration, captures helped_vote rating, and sets case to 'post_help'.",
+    "symbols": ["svc.heartbeat", "svc.accept", "svc.sendMessage", "svc.getMessages", "svc.endSession", "/talk-now/accept", "/session/:id/messages", "/sessions/:id/end"]
+  },
+  {
+    "chunk_id": "CHUNK:FE_VITE_REACT",
+    "title": "Vite React Frontend Multi-Portal SPA",
+    "semantic_tags": ["frontend", "vite", "react", "spa", "seeker-portal", "listener-desk", "admin-view", "subdomain-routing"],
+    "file_places": [
+      "frontend/src/App.jsx",
+      "frontend/src/api.js",
+      "frontend/src/components/Navbar.jsx"
+    ],
+    "dense_summary": "Single-page React app providing 3 interfaces routed via subdomains or query params (?app=seeker|pro|admin). Seeker view guides users through join, triage, queue wait, active chat, and post-session rating. Pro view (pro.localhost:5173) allows listeners to set availability, view waiting cases, accept next case, and chat with 8-min wrap alert. Admin view (admin.localhost:5173) monitors live queue and listener counts with passcode protection.",
+    "symbols": ["Seeker", "Chat", "api.join", "api.status", "api.accept", "api.getMessages", "api.postMessage", "api.endSession", "friendlyJoinError"]
+  },
+  {
+    "chunk_id": "CHUNK:FE_NEXTJS_WEB",
+    "title": "Next.js 14 Web Portal, UI Components & Professional Auth",
+    "semantic_tags": ["nextjs", "web", "tailwind", "shadcn", "seeker-ui", "listener-ui", "admin-ui", "otp-auth", "typescript"],
+    "file_places": [
+      "web/app/seeker/page.tsx",
+      "web/app/listener/page.tsx",
+      "web/app/admin/page.tsx",
+      "web/app/professional/login/page.tsx",
+      "web/app/professional/register/page.tsx",
+      "web/components/seeker-home.tsx",
+      "web/components/listener-desk.tsx",
+      "web/components/admin-dashboard.tsx",
+      "web/lib/api.ts"
+    ],
+    "dense_summary": "Modern Next.js 14 App Router portal with Tailwind CSS and Radix/shadcn UI components. Implements rich seeker home with grounding exercises and Talk Now flow, professional listener workstation with client history cards and triage risk filters, admin oversight dashboard, and professional phone/OTP login/registration flows following Urban Company contractor models.",
+    "symbols": ["SeekerHome", "ListenerDesk", "AdminDashboard", "ProfessionalLogin", "ProfessionalOtp", "ProfessionalRegister", "api", "getDeviceUuid"]
+  },
+  {
+    "chunk_id": "CHUNK:INFRA_DOCKER",
+    "title": "Docker Infrastructure & Multi-Container Topology",
+    "semantic_tags": ["docker", "docker-compose", "microservices", "containers", "deployment", "healthcheck", "ports"],
+    "file_places": [
+      "docker-compose.yml",
+      "backend/Dockerfile",
+      "frontend/Dockerfile",
+      "web/Dockerfile"
+    ],
+    "dense_summary": "Local and production container orchestration. postgres (18-alpine, internal port 5432, named volume pgdata, auto-runs schema.sql), redis (7-alpine, internal port 6379, named volume redisdata), backend (Node 18 Express, host port 3000:3000), frontend (Vite React + Nginx, host port 5173:80), and web (Next.js 14, host port 3001:3000).",
+    "symbols": ["services.postgres", "services.redis", "services.backend", "services.frontend", "services.web"]
+  }
+]

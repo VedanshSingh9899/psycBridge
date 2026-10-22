@@ -1,0 +1,21 @@
+# psycBridge
+
+> Private Help, Perfect Doctor — Anonymous mental health teletherapy platform for India.
+> Phase 1: 1-tap Talk Now anonymous chat, 1 free 8-10 min session/day (7-11 PM IST).
+> Phase 2: Care Graph, Doctor Circles, Brief Forwarding (file hops, user stays anchored).
+
+## AI Agent Quick Start (Zero Token Waste)
+- Master Context & Vector Index: [CODEBASE_CONTEXT.md](CODEBASE_CONTEXT.md)
+- Machine-Readable Semantic Chunks: [CODEBASE_CHUNKS.json](CODEBASE_CHUNKS.json)
+- Main Documentation Index: [INDEX.md](INDEX.md)
+
+## Core Codebase Places
+- Backend Entry & Routes: `backend/src/app.js`
+- Relational Schema (PostgreSQL): `backend/schema.sql`
+- Redis Live Routing & Presence: `backend/src/common/live.js`
+- Talk Now Service & Triage: `backend/src/modules/talk-now/service.js`
+- Session & Messaging Service: `backend/src/modules/session/service.js`
+- Frontend SPA (Vite + React): `frontend/src/App.jsx`
+- Web Portal (Next.js 14): `web/app/` and `web/components/`
+- Full API Reference: `docs/API.md`
+- System Specs & ER Model: `docs/specs/DesignER.md`

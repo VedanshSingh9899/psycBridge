@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>psycBridge — Psychologist Clinical Workspace</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-teal-100">
+
+  <!-- Top Demo Control Switcher (Allows testing Provisional vs Verified Mode) -->
+  <div class="bg-slate-900 text-slate-200 px-4 py-2 border-b border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center space-x-2">
+      <span class="font-bold text-teal-400">⚡ Prototype Mode Switcher:</span>
+      <span>Simulate Practitioner Status:</span>
+    </div>
+    <div class="flex items-center space-x-2">
+      <button id="btnModeProv" onclick="setPractitionerMode('provisional')" class="px-3 py-1 rounded-md bg-amber-500 text-slate-950 font-bold transition-all shadow-sm">
+        🟡 Provisional (Makeshift ID)
+      </button>
+      <button id="btnModeVerif" onclick="setPractitionerMode('verified')" class="px-3 py-1 rounded-md bg-slate-800 text-slate-300 hover:text-white font-medium transition-all">
+        🟢 Verified (Live Active)
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-6 py-3 flex items-center justify-between shadow-xs">
+    <div class="flex items-center space-x-4">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-teal-600 flex items-center justify-center text-white font-bold text-base shadow-sm">
+          Ψ
+        </div>
+        <div class="leading-tight">
+          <span class="font-bold text-slate-900 text-base tracking-tight">psyc<span class="text-teal-600">Bridge</span></span>
+          <span class="text-[10px] block uppercase font-semibold text-slate-400 tracking-wider">Clinician OS</span>
+        </div>
+      </div>
+
+      <!-- Live Practitioner Availability Selector -->
+      <div class="hidden md:flex items-center space-x-1.5 pl-4 border-l border-slate-200">
+        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status:</label>
+        <select id="availabilitySelect" onchange="handleAvailabilityChange(this)" class="text-xs font-semibold py-1 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500">
+          <option value="walkin">🟢 Available for Walk-Ins</option>
+          <option value="scheduled" selected>🔵 Scheduled Only</option>
+          <option value="offduty">⚪ Off Duty / Away</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Right Header Actions -->
+    <div class="flex items-center space-x-3">
+      <button onclick="openPreFlightModal()" class="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-all">
+        <svg class="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        <span>Test Mic & Cam</span>
+      </button>
+
+      <!-- Clinician Profile Badge -->
+      <div class="flex items-center space-x-2.5 pl-2 border-l border-slate-200">
+        <div class="w-8 h-8 rounded-full bg-teal-100 border border-teal-300 flex items-center justify-center font-bold text-teal-800 text-xs">
+          MS
+        </div>
+        <div class="hidden sm:block text-left text-xs leading-none">
+          <span class="font-bold text-slate-900 block">Dr. Maya Sen</span>
+          <span id="headerIdBadge" class="text-[11px] text-amber-600 font-mono">#PB-PROV-8492</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- DYNAMIC BANNER: Provisional (Makeshift ID) vs Verified -->
+  <div id="statusBanner" class="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-900 flex items-center justify-between transition-all">
+    <div class="flex items-center space-x-2">
+      <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+      <span>
+        <strong>Provisional Sandbox Mode (#PB-PROV-8492):</strong> Your credentials & license are under board review (24-48 hrs). Real client matching is paused until verified. You can configure your profile, set weekly hours, and test your tele-health equipment below.
+      </span>
+    </div>
+    <span class="text-[11px] font-semibold text-amber-700 hidden lg:inline-block">Est. Approval: Tomorrow, 02:00 PM</span>
+  </div>
+
+  <!-- Workspace Layout: Sidebar + Main Content -->
+  <div class="flex-1 flex max-w-7xl w-full mx-auto p-4 sm:p-6 gap-6">
+    
+    <!-- Left Navigation Sidebar -->
+    <aside class="w-56 shrink-0 hidden md:flex flex-col justify-between">
+      <div class="space-y-1">
+        <a href="javascript:void(0)" class="flex items-center space-x-2.5 px-3 py-2 bg-white text-teal-800 font-semibold text-xs rounded-xl shadow-xs border border-slate-200">
+          <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span>Appointments</span>
+        </a>
+        <a href="javascript:void(0)" class="flex items-center space-x-2.5 px-3 py-2 text-slate-600 hover:bg-white hover:text-slate-900 font-medium text-xs rounded-xl transition-all">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span>Availability & Fees</span>
+        </a>
+        <a href="javascript:void(0)" class="flex items-center space-x-2.5 px-3 py-2 text-slate-600 hover:bg-white hover:text-slate-900 font-medium text-xs rounded-xl transition-all">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <span>Client Roster</span>
+        </a>
+        <a href="javascript:void(0)" class="flex items-center space-x-2.5 px-3 py-2 text-slate-600 hover:bg-white hover:text-slate-900 font-medium text-xs rounded-xl transition-all">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>Clinical SOAP Notes</span>
+        </a>
+        <a href="javascript:void(0)" class="flex items-center space-x-2.5 px-3 py-2 text-slate-600 hover:bg-white hover:text-slate-900 font-medium text-xs rounded-xl transition-all">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span>Payouts & Balance</span>
+        </a>
+      </div>
+
+      <!-- Quick Compliance Note -->
+      <div class="p-3 bg-white border border-slate-200 rounded-xl text-[11px] text-slate-500 space-y-1">
+        <div class="font-bold text-slate-800">Tele-Health Protocol</div>
+        <div>All video streams are end-to-end encrypted. Notes auto-encrypt with AES-256 on save.</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Content Area -->
+    <main class="flex-1 space-y-6">
+      
+      <!-- Top Welcome & Metrics Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">Good evening, Dr. Maya</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Clinical Specialization: M.Phil Clinical Psychology (Anxiety & CBT)</p>
+        </div>
+        <div class="flex items-center space-x-2">
+          <div class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center">
+            <span class="block text-[10px] uppercase font-bold text-slate-400">Next Slot</span>
+            <span class="text-xs font-bold text-teal-800">04:00 PM</span>
+          </div>
+          <div class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center">
+            <span class="block text-[10px] uppercase font-bold text-slate-400">Today's Sessions</span>
+            <span class="text-xs font-bold text-slate-900">2 Scheduled</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Session Launchpad (Today's Next Consultation) -->
+      <div class="bg-gradient-to-r from-teal-900 via-slate-900 to-teal-950 text-white rounded-2xl p-6 shadow-md relative overflow-hidden">
+        <div class="absolute -right-10 -bottom-10 w-44 h-44 bg-teal-500/10 rounded-full blur-2xl"></div>
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[11px] font-medium border border-teal-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-ping"></span>
+              <span>Next Tele-Health Appointment</span>
+            </div>
+            <h3 class="text-xl font-bold text-white tracking-tight">
+              Aarav K. (Session #4: CBT Restructuring)
+            </h3>
+            <p class="text-xs text-slate-300">
+              Today at 04:00 PM (Starting in 18 minutes) · 45-min Secure Video Consultation
+            </p>
+          </div>
+
+          <div class="flex items-center space-x-2">
+            <button onclick="alert('Opening Aarav K.\'s encrypted case history & past SOAP notes...')" class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-xl transition-all border border-white/10">
+              View Case History
+            </button>
+            <button id="btnLaunchRoom" onclick="launchTelehealthRoom()" class="px-5 py-2.5 bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold rounded-xl shadow-lg shadow-teal-500/30 transition-all flex items-center space-x-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              <span>Launch Consultation Room</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column Grid: Schedule vs. Sandbox Setup Checklist -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left 7 Cols: Today's Schedule Table -->
+        <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Today's Appointment Queue</h3>
+              <p class="text-[11px] text-slate-500">Syncs with your connected calendar</p>
+            </div>
+            <button onclick="alert('Calendar sync active with Google Calendar / Apple Cal.')" class="text-xs text-teal-600 hover:text-teal-700 font-semibold">+ Add Slot</button>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            
+            <!-- Row 1 -->
+            <div class="p-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <span class="font-mono font-bold text-slate-800 bg-white px-2 py-1 rounded border border-slate-200">04:00 PM</span>
+                <div>
+                  <span class="font-bold text-slate-900 block">Aarav K.</span>
+                  <span class="text-[11px] text-slate-500">Video Call · Confirmed</span>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-semibold rounded-lg text-[10px]">Ready</span>
+            </div>
+
+            <!-- Row 2 -->
+            <div class="p-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <span class="font-mono font-bold text-slate-800 bg-white px-2 py-1 rounded border border-slate-200">05:30 PM</span>
+                <div>
+                  <span class="font-bold text-slate-900 block">Sneha M.</span>
+                  <span class="text-[11px] text-slate-500">Voice Call · Confirmed</span>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 bg-slate-200 text-slate-700 font-semibold rounded-lg text-[10px]">Scheduled</span>
+            </div>
+
+            <!-- Row 3: On-Demand Walkin Pool (Controlled by status) -->
+            <div id="walkInRow" class="p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <span class="font-mono font-bold text-amber-800 bg-white px-2 py-1 rounded border border-amber-300">WALK-IN</span>
+                <div>
+                  <span class="font-bold text-slate-900 block">Instant Distress Seeker Matching</span>
+                  <span id="walkInStatusText" class="text-[11px] text-amber-700">🔒 Locked in Provisional Mode</span>
+                </div>
+              </div>
+              <button id="btnWalkInAction" disabled class="px-2.5 py-1 bg-slate-200 text-slate-400 font-semibold rounded-lg text-[10px] cursor-not-allowed">
+                Pending Approval
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: Setup Checklist & SOAP Quick Note -->
+        <div class="lg:col-span-5 space-y-6">
+          
+          <!-- Setup Checklist Card -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 class="text-sm font-bold text-slate-900">Setup & Verification Checklist</h3>
+              <span class="text-xs font-bold text-teal-600">3 of 4</span>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center space-x-2 text-slate-700">
+                <span class="text-emerald-600 font-bold">✓</span>
+                <span>Clinical Degree & Documents Uploaded</span>
+              </div>
+              <div class="flex items-center space-x-2 text-slate-700">
+                <span class="text-emerald-600 font-bold">✓</span>
+                <span>Consultation Rate Set (₹1,500 / 45-min)</span>
+              </div>
+              <div class="flex items-center space-x-2 text-slate-700">
+                <span class="text-emerald-600 font-bold">✓</span>
+                <span>Weekly Working Hours Configured</span>
+              </div>
+              <div class="flex items-center space-x-2 text-amber-600 font-medium">
+                <span class="text-amber-500 font-bold">○</span>
+                <span>Pre-flight Video & Mic Test (<a href="javascript:void(0)" onclick="openPreFlightModal()" class="underline font-bold">Run test now</a>)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Clinical SOAP Note Box -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 class="text-sm font-bold text-slate-900">Encrypted SOAP Note (Preview)</h3>
+              <span class="text-[10px] uppercase font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">AES-256</span>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <div>
+                <label class="font-bold text-slate-700">S (Subjective):</label>
+                <textarea rows="2" class="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 text-xs focus:ring-1 focus:ring-teal-500 focus:outline-none" placeholder="Client reports increased panic triggers in office meetings...">Client reports improved sleep hygiene after progressive muscle relaxation practice.</textarea>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700">P (Plan):</label>
+                <textarea rows="2" class="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 text-xs focus:ring-1 focus:ring-teal-500 focus:outline-none" placeholder="Interventions for next week...">Maintain daily 10-minute mindfulness; review automatic thought journal in Session #5.</textarea>
+              </div>
+              <button onclick="alert('SOAP Note signed with Dr. Maya Sen cryptographic key & saved to encrypted store!')" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white font-medium text-xs rounded-lg transition-all">
+                Sign & Encrypt Case Note
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Pre-Flight Audio/Video Diagnostic Modal (Hidden by default) -->
+  <div id="preFlightModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+        <h3 class="text-base font-bold text-slate-900">Pre-Flight Tele-Health Diagnostic</h3>
+        <button onclick="closePreFlightModal()" class="text-slate-400 hover:text-slate-600 text-lg">×</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <span class="text-emerald-600 font-bold text-sm">✓</span>
+            <span class="font-semibold text-slate-800">HD Web Camera:</span>
+          </div>
+          <span class="text-slate-600">Integrated Camera (1080p)</span>
+        </div>
+
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-800">Microphone Input Level:</span>
+            <span class="text-emerald-600 font-bold">Good</span>
+          </div>
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div class="w-4/5 h-full bg-emerald-500 rounded-full animate-pulse"></div>
+          </div>
+        </div>
+
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+          <span class="font-semibold text-slate-800">Network Latency (RTT):</span>
+          <span class="text-emerald-700 font-mono font-bold">38 ms (Optimal)</span>
+        </div>
+      </div>
+
+      <div class="pt-2 flex justify-end space-x-2">
+        <button onclick="closePreFlightModal()" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs rounded-xl shadow transition-all">
+          Everything Looks Great
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 'provisional';
+
+    function setPractitionerMode(mode) {
+      currentMode = mode;
+      const banner = document.getElementById('statusBanner');
+      const headerId = document.getElementById('headerIdBadge');
+      const btnModeProv = document.getElementById('btnModeProv');
+      const btnModeVerif = document.getElementById('btnModeVerif');
+      const walkInStatus = document.getElementById('walkInStatusText');
+      const btnWalkIn = document.getElementById('btnWalkInAction');
+      const walkInRow = document.getElementById('walkInRow');
+
+      if (mode === 'provisional') {
+        btnModeProv.className = "px-3 py-1 rounded-md bg-amber-500 text-slate-950 font-bold transition-all shadow-sm";
+        btnModeVerif.className = "px-3 py-1 rounded-md bg-slate-800 text-slate-300 hover:text-white font-medium transition-all";
+        
+        banner.className = "bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-900 flex items-center justify-between transition-all";
+        banner.innerHTML = `
+          <div class="flex items-center space-x-2">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+            <span>
+              <strong>Provisional Sandbox Mode (#PB-PROV-8492):</strong> Your credentials & license are under review. Real client matching is paused until verified. Explore your setup and test equipment below.
+            </span>
+          </div>
+          <span class="text-[11px] font-semibold text-amber-700 hidden lg:inline-block">Est. Approval: Tomorrow, 02:00 PM</span>
+        `;
+        headerId.innerText = "#PB-PROV-8492";
+        headerId.className = "text-[11px] text-amber-600 font-mono";
+
+        walkInStatus.innerText = "🔒 Locked in Provisional Mode";
+        btnWalkIn.innerText = "Pending Approval";
+        btnWalkIn.disabled = true;
+        btnWalkIn.className = "px-2.5 py-1 bg-slate-200 text-slate-400 font-semibold rounded-lg text-[10px] cursor-not-allowed";
+        walkInRow.className = "p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl flex items-center justify-between";
+      } else {
+        btnModeVerif.className = "px-3 py-1 rounded-md bg-emerald-500 text-slate-950 font-bold transition-all shadow-sm";
+        btnModeProv.className = "px-3 py-1 rounded-md bg-slate-800 text-slate-300 hover:text-white font-medium transition-all";
+
+        banner.className = "bg-emerald-50 border-b border-emerald-200 px-4 sm:px-6 py-2.5 text-xs text-emerald-900 flex items-center justify-between transition-all";
+        banner.innerHTML = `
+          <div class="flex items-center space-x-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span>
+              <strong>✓ Verified Practitioner (RCI #A58921):</strong> Your account is fully active. You are visible in client search and receiving on-demand walk-ins.
+            </span>
+          </div>
+          <span class="text-[11px] font-bold text-emerald-700 hidden lg:inline-block">Status: Live in Matching Pool</span>
+        `;
+        headerId.innerText = "#RCI-A58921 (Verified)";
+        headerId.className = "text-[11px] text-emerald-600 font-mono font-bold";
+
+        walkInStatus.innerText = "🟢 Active (Ready to receive distressed seekers)";
+        btnWalkIn.innerText = "Accept Walk-in Call";
+        btnWalkIn.disabled = false;
+        btnWalkIn.className = "px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[10px] cursor-pointer shadow-sm";
+        walkInRow.className = "p-3 bg-emerald-50/60 border border-emerald-200/70 rounded-xl flex items-center justify-between";
+      }
+    }
+
+    function handleAvailabilityChange(select) {
+      if (currentMode === 'provisional' && select.value === 'walkin') {
+        alert("Walk-in on-demand pool is locked while in Provisional Mode. Switch the top toggle to 'Verified' to simulate active matching!");
+        select.value = 'scheduled';
+      } else {
+        alert(`Status updated to: ${select.options[select.selectedIndex].text}`);
+      }
+    }
+
+    function launchTelehealthRoom() {
+      alert("Launching WebRTC tele-health consultation room for Aarav K. (Session #4). Audio, video & chat channels initialized!");
+    }
+
+    function openPreFlightModal() {
+      document.getElementById('preFlightModal').classList.remove('hidden');
+    }
+
+    function closePreFlightModal() {
+      document.getElementById('preFlightModal').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>

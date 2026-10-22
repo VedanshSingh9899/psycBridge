@@ -43,18 +43,40 @@ sequenceDiagram
     participant UI as Web Frontend
     participant Auth as Auth API
     participant DB as PostgreSQL
-    participant Admin as Compliance / Admin
+    participant Admin as Compliance / Board
 
     P->>UI: Enters Basic Info (Name, Professional Email, Phone, Password)
     UI->>Auth: POST /api/auth/psychologist/register
-    Auth->>DB: Create User (Role: PSYCHOLOGIST, Status: PENDING_VERIFICATION)
-    Auth-->>UI: Return Session / Verification Prompt
-    P->>UI: Step 2: Professional Profile & Credentials (RCI/License #, Degree, Specializations, Years of Exp, Identity Doc)
-    UI->>Auth: POST /api/psychologist/credentials (Multipart)
-    Auth->>DB: Store License Info & Document Hash
-    Auth-->>Admin: Notify Admin of Pending Audit
-    UI-->>P: Screen: "Account Under Review (Typically 24-48 hrs)"
+    Auth->>DB: Create User (Role: PSYCHOLOGIST, Status: PROVISIONAL)
+    Auth-->>UI: Issue Instant Makeshift ID (e.g. #PB-PROV-8492) + Session JWT
+    P->>UI: Step 2-5: Professional Profile, Address & Credential Uploads
+    UI->>Auth: POST /api/psychologist/credentials
+    Auth->>DB: Store License Info, Degree Hash & Documents
+    Auth-->>Admin: Queue for 24-48 hr verification audit
+    UI-->>P: Screen R6: "Instant Provisional Access Active! You can explore dashboard now."
+    P->>UI: Clicks "Enter Workspace (Setup Mode)" -> Instant Dashboard Access
 ```
+
+### ⚡ Instant Provisional Access & Feature Locking Matrix
+
+To prevent friction and keep psychologists engaged, we do **not** lock therapists out while their credentials undergo manual review. Instead, they receive an **Instant Makeshift ID** (`#PB-PROV-XXXX`) and immediate dashboard access in **Setup/Sandbox Mode**.
+
+| Feature | Provisional / Makeshift ID Status | Fully Verified Status |
+|---------|-----------------------------------|-----------------------|
+| **Dashboard Navigation & UI** | ✅ Unlocked (explore freely) | ✅ Unlocked |
+| **Profile, Bio & Photo Setup** | ✅ Unlocked | ✅ Unlocked |
+| **Calendar & Working Hours Config** | ✅ Unlocked | ✅ Unlocked |
+| **Video/Mic Tele-health Pre-flight Test**| ✅ Unlocked (test camera/audio) | ✅ Unlocked |
+| **Sample SOAP Notes & Case Templates** | ✅ Unlocked (sandbox practice) | ✅ Unlocked |
+| **Accepting Live Paying Clients** | ❌ **LOCKED** (badge: "Pending Audit") | ✅ **ACTIVE** |
+| **Instant Matching Pool / Walk-ins** | ❌ **LOCKED** | ✅ **ACTIVE** |
+| **Appearing in Public Therapist Search**| ❌ **LOCKED** | ✅ **ACTIVE** |
+| **Bank Account Payouts / Withdrawals** | ❌ **LOCKED** | ✅ **ACTIVE** |
+
+> **Provisional Banner in Dashboard**:  
+> Displays a persistent, friendly alert at top:  
+> `⚠️ Provisional Workspace (#PB-PROV-8492) — You are in setup mode. Real client consultations unlock once your clinical license clears verification.`
+
 
 ### Data Fields & Validation
 

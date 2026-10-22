@@ -1,71 +1,116 @@
 # 03 · Psychologist Dashboard Specification
 
 > **Step 1 Design Document**  
-> Covers: Information architecture, clinician workflow, UI wireframes, appointment management, and clinical note security.
+> Covers: Information architecture, clinician workflow, UI wireframes, appointment management, clinical SOAP notes, and **Dual-State Mode (Provisional Sandbox vs. Verified Live)**.
 
 ---
 
 ## 🎯 Clinician Experience Objectives
 
-1. **Zero Clutter**: Minimize administrative fatigue; clinical day-at-a-glance should be readable in 5 seconds.
-2. **Instant Consultation Launch**: 1-click entry into encrypted tele-health video/chat consultation rooms.
-3. **Availability Control**: Toggle between "Online / Accepting Instant Calls", "Scheduled Appointments Only", or "Off Duty".
-4. **Confidential Clinical Notes (SOAP)**: Private space for session observations that only the psychologist can access.
+1. **Zero Waiting Frustration (Makeshift ID / Provisional Mode)**:
+   - Newly registered psychologists are issued an instant Provisional ID (e.g., `#PB-PROV-8492`).
+   - They enter their dashboard immediately without waiting 48 hours for review, allowing them to configure profile, fees, calendar, and test audio/video before seeing real clients.
+2. **Clinical Day-at-a-Glance**:
+   - 5-second scan of today's appointments, time countdowns, and quick consultation room access.
+3. **Availability State Machine**:
+   - `Available for On-Demand Walk-ins` (instant venting/crisis consult pool).
+   - `Scheduled Only` (only receives calendar bookings).
+   - `Off Duty` (all notifications and calls silenced).
+4. **Encrypted SOAP Notes & Client Roster**:
+   - Isolated, client-keyed clinical note editor (Subjective, Objective, Assessment, Plan).
 
 ---
 
-## 🖥️ Layout & Navigation Structure
+## 🔒 Dual-State Mode (Provisional vs. Verified)
 
-```
-+---------------------------------------------------------------------------------------------------------+
-| [Logo] psycBridge Clinician | [Status: ● Accepting Sessions] | Search Clients... | [Notifications] [Dr. Maya ▼] |
-+---------------------------------------------------------------------------------------------------------+
-| Sidebar        | Main Clinical Workspace                                                               |
-| -------------- | -------------------------------------------------------------------------------------- |
-| 📊 Overview    | Welcome back, Dr. Maya! You have 3 appointments scheduled today.                       |
-| 📅 Calendar    |                                                                                        |
-| 👥 Clients     | [ 🟢 Status: Accepting Walk-ins ]   [ 🕒 Next: Aarav K. in 15 mins ]                   |
-| 📝 Case Notes  | -------------------------------------------------------------------------------------- |
-| 💰 Payouts     | [ Today's Appointments ]                                                              |
-| ⚙️ Settings    | Time     | Client Name | Mode       | Status     | Action                            |
-|                | 04:00 PM | Aarav K.    | Video Call | Confirmed  | [ 🎥 Enter Consultation Room ]   |
-|                | 05:30 PM | Sneha M.    | Voice Call | Confirmed  | [ View Notes ] [ Reschedule ]    |
-|                | 07:00 PM | Rahul V.    | Chat       | Requested  | [ Accept ] [ Decline ]           |
-|                | -------------------------------------------------------------------------------------- |
-|                | [ Quick Stats ]                                                                        |
-|                | Total Hours This Month: 34 hrs | Active Clients: 14 | Earnings: ₹42,500 [Withdraw]    |
-|                | -------------------------------------------------------------------------------------- |
-|                | [ Recent Client Case Notes ]                                                          |
-|                | • Aarav K. (Session #4): Homework given on cognitive restructuring.                    |
-|                | • Sneha M. (Session #2): Phobia exposure hierarchy reviewed.                           |
-+---------------------------------------------------------------------------------------------------------+
+```mermaid
+stateDiagram-v2
+    [*] --> ProvisionalMode: Instant Registration Complete
+    ProvisionalMode --> VerifiedLiveMode: Clinical Board Approves License
+
+    state ProvisionalMode {
+        [*] --> SetupProfile: Bio, Photo, Specialties
+        SetupProfile --> SetAvailability: Weekly Hours & Rate
+        SetAvailability --> TestEquipment: Pre-flight Camera & Mic Test
+        TestEquipment --> SandboxNotes: Explore SOAP Templates
+        note right of ProvisionalMode
+          Live Client Matching: LOCKED
+          Public Directory Listing: LOCKED
+          Payout Withdrawals: LOCKED
+        end note
+    }
+
+    state VerifiedLiveMode {
+        [*] --> AcceptWalkIns: Toggle Online Pool
+        AcceptWalkIns --> ConductTelehealth: 1-Click Consultation Room
+        ConductTelehealth --> SignSOAPNotes: Digital Signature Stamp
+        SignSOAPNotes --> CollectPayouts: Automated Payout Transfer
+    }
 ```
 
 ---
 
-## 📑 Core Modules of the Psychologist Dashboard
+## 🖥️ Layout & Navigation Specification
 
-### 1. Top Bar & Availability Switch
-- **Practitioner Status Switch**:
-  - `Available for On-Demand Vent/Consult` (places psychologist in instant matching pool).
-  - `Booked / Scheduled Only` (only receives pre-booked appointment pings).
-  - `Offline / Off Duty` (mutes incoming notifications).
+```
++-------------------------------------------------------------------------------------------------------------------------+
+| [Logo] psycBridge Clinician | [Status: 🟡 Provisional Setup] | Search Clients... | [Equipment Test] [Dr. Maya Sen ▼]      |
++-------------------------------------------------------------------------------------------------------------------------+
+| ⚠️  PROVISIONAL MODE (ID: #PB-PROV-8492): Your license is under clinical review (24-48h). Real client matching unlocks  |
+|     once verified. In the meantime, customize your profile, set consultation hours, and test your audio/video below.    |
++-------------------------------------------------------------------------------------------------------------------------+
+| Sidebar        | Main Clinical Workspace                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| 📊 Overview    | Welcome back, Dr. Maya!                                                                                |
+| 📅 Calendar    |                                                                                                        |
+| 👥 Clients     | [ 🟡 Status: In Setup Mode (Walk-ins Locked) ]      [ 🎥 Run Camera & Mic Diagnostic Test ]              |
+| 📝 SOAP Notes  | ------------------------------------------------------------------------------------------------------ |
+| 💰 Earnings    | [ Today's Consultation Schedule ]                                                                     |
+| ⚙️ Profile      | Time     | Client Name       | Mode       | Status             | Action                            |
+|                | 04:00 PM | [Demo] Test Client| Video Call | Sandbox Test       | [ 🎥 Launch Test Room ]           |
+|                | 05:30 PM | Pending Match     | Voice Call | Awaiting Approval  | [ 🔒 Locked until Verified ]      |
+|                | ------------------------------------------------------------------------------------------------------ |
+|                | [ Quick Setup Progress: 3 of 4 Completed ]                                                             |
+|                | [x] Profile & Credentials Submitted   [x] Set Consultation Fees (₹1,500/hr)                            |
+|                | [x] Weekly Availability Hours Set     [ ] Test Video Call Pre-Flight Check                             |
+|                | ------------------------------------------------------------------------------------------------------ |
+|                | [ Clinical SOAP Note Workspace (Preview Template) ]                                                   |
+|                | S (Subjective): Client presents with somatic symptoms of work burnout and nocturnal anxiety...        |
+|                | O (Objective): Flat affect, psychomotor agitation noted in initial speech cadence...                   |
+|                | A (Assessment): Generalized anxiety disorder symptoms congruent with DSM-5 criteria...                 |
+|                | P (Plan): Introduce 4-7-8 diaphragmatic breathing; assign 7-day thought record exercise...             |
++-------------------------------------------------------------------------------------------------------------------------+
+```
 
-### 2. Appointment & Queue Manager
-- Clear timeline view of the day with countdown timers for upcoming sessions.
-- Direct tele-health launchpad:
-  - System test button (Audio/Video/Mic check) 5 minutes before session.
-  - One-click launch into the WebRTC Consultation Room.
+---
 
-### 3. Client Case Management & Notes (SOAP Format)
-Psychologists require structured clinical note taking:
-- **S (Subjective)**: Client's reported feelings, mood scale (1-10).
-- **O (Objective)**: Clinician observations, affect, speech patterns.
-- **A (Assessment)**: Diagnostic impression / progress against goals.
-- **P (Plan)**: Interventions used (CBT, ACT, Psychodynamic), assigned homework, next session date.
-> **Security Note**: Notes are encrypted in the database with client-specific keys and are never exposed to the client or unauthorized staff.
+## 📑 Core Modules Detailed
 
-### 4. Availability & Rate Configuration
-- Set recurring weekly consultation hours (e.g., Mon–Thu 4:00 PM – 9:00 PM).
-- Set buffer times between sessions (e.g., 10 minutes decompression).
-- Set custom fee per session type (45 min, 60 min, or sliding scale).
+### 1. The Provisional Mode Banner
+- Clearly explains their current state with their **Makeshift Practitioner ID**.
+- Displays an estimated time to review completion (e.g. "Usually 24–48 hours").
+- Once verified by admin, the banner smoothly flips to a green confirmation:
+  `✓ Verified Practitioner (RCI #A58921) — You are now live in the client matching pool.`
+
+### 2. Live Availability Controller
+Three distinct toggle states:
+- **🟢 Available for Walk-Ins**: Real-time WebSocket connection to the seeker matching queue. The therapist can take on-demand 15 or 45-min clients immediately.
+- **🔵 Scheduled Consultations Only**: System only accepts pre-booked calendar slots; walk-in notifications are muted.
+- **⚪ Off Duty / Do Not Disturb**: Mutes all incoming pings and marks doctor profile as away.
+
+### 3. Tele-Health Consultation Launchpad
+- 10 minutes before a session, the card illuminates.
+- A "Pre-Flight Check" button tests:
+  - WebRTC camera stream
+  - Microphone input volume bar
+  - Network latency & packet jitter (< 150ms recommended)
+- 1-click **[ Enter Room ]** launches the encrypted peer-to-peer or relay session.
+
+### 4. SOAP Clinical Case Notes
+- Encrypted with a symmetric key derived from the psychologist's session token and client record hash.
+- Standard four-quadrant layout:
+  - **Subjective (S)**: Patient's self-reported feelings and mood ratings.
+  - **Objective (O)**: Observable clinical demeanor.
+  - **Assessment (A)**: Diagnostic impressions, DSM/ICD alignment.
+  - **Plan (P)**: Interventions, cognitive behavioral exercises, next session date.
+- Stamped with the doctor's verified digital signature hash upon locking.

@@ -1,0 +1,73 @@
+{
+  "class_name": "CSE-Sem1",
+  "academic_year": "2025-26",
+  "working_days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  "timetable": [
+    {
+      "day": "Monday",
+      "periods": [
+        { "subject": "PSLP", "start": "09:00", "end": "09:55" },
+        { "subject": "Java", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "Technical Writing", "start": "11:30", "end": "12:25" },
+        { "subject": "Personality Development", "start": "12:25", "end": "13:20" },
+        { "subject": "Signals", "start": "13:20", "end": "14:15" }
+      ]
+    },
+    {
+      "day": "Tuesday",
+      "periods": [
+        { "subject": "Java", "start": "09:00", "end": "09:55" },
+        { "subject": "PSLP", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "Signals", "start": "11:30", "end": "12:25" },
+        { "subject": "Technical Writing", "start": "12:25", "end": "13:20" },
+        { "subject": "Personality Development", "start": "13:20", "end": "14:15" }
+      ]
+    },
+    {
+      "day": "Wednesday",
+      "periods": [
+        { "subject": "Signals", "start": "09:00", "end": "09:55" },
+        { "subject": "Technical Writing", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "Java", "start": "11:30", "end": "12:25" },
+        { "subject": "PSLP", "start": "12:25", "end": "13:20" },
+        { "subject": "Personality Development", "start": "13:20", "end": "14:15" }
+      ]
+    },
+    {
+      "day": "Thursday",
+      "periods": [
+        { "subject": "Technical Writing", "start": "09:00", "end": "09:55" },
+        { "subject": "Signals", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "PSLP", "start": "11:30", "end": "12:25" },
+        { "subject": "Java", "start": "12:25", "end": "13:20" },
+        { "subject": "Personality Development", "start": "13:20", "end": "14:15" }
+      ]
+    },
+    {
+      "day": "Friday",
+      "periods": [
+        { "subject": "Personality Development", "start": "09:00", "end": "09:55" },
+        { "subject": "Java", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "Signals", "start": "11:30", "end": "12:25" },
+        { "subject": "PSLP", "start": "12:25", "end": "13:20" },
+        { "subject": "Technical Writing", "start": "13:20", "end": "14:15" }
+      ]
+    },
+    {
+      "day": "Saturday",
+      "periods": [
+        { "subject": "PSLP", "start": "09:00", "end": "09:55" },
+        { "subject": "Technical Writing", "start": "09:55", "end": "10:50" },
+        { "subject": "Lunch", "start": "11:00", "end": "11:30" },
+        { "subject": "Java", "start": "11:30", "end": "12:25" },
+        { "subject": "Personality Development", "start": "12:25", "end": "13:20" },
+        { "subject": "Signals", "start": "13:20", "end": "14:15" }
+      ]
+    }
+  ]
+}

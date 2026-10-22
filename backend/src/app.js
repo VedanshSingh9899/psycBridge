@@ -1,6 +1,7 @@
 const express = require("express");
 const talkNow = require("./modules/talk-now/routes");
 const session = require("./modules/session/routes");
+const auth = require("./modules/auth/routes");
 
 const app = express();
 app.use(express.json({ limit: "32kb" }));
@@ -8,7 +9,7 @@ app.use(express.json({ limit: "32kb" }));
 // CORS open for Phase 1 local dev (frontend/index.html -> localhost:3001)
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
   res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(200);
   next();

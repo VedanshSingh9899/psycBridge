@@ -7,6 +7,7 @@
 | I want to… | Open |
 |------------|------|
 | Understand the project in 2 min | [README.md](README.md) |
+| AI Codebase Context & Vector Chunks | [CODEBASE_CONTEXT.md](CODEBASE_CONTEXT.md) · [JSON](CODEBASE_CHUNKS.json) |
 | Run it locally | [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md) |
 | Run the Next.js UI (`web/`) | [web/README.md](web/README.md) |
 | Test the backend API | [docs/testing/testing-backend.md](docs/testing/testing-backend.md) |

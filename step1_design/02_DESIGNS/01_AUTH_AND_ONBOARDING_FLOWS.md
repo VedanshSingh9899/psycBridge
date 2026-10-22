@@ -150,35 +150,52 @@ Psychologists hold sensitive client records and clinical notes; security require
 
 ---
 
-## 3. Client / Seeker Registration Flow
+## 3. Client / Seeker Zero-Friction Entry & Post-Help Account Claim
 
-Clients need minimal friction, emotional comfort, and maximum privacy. If registration is too long or intimidating, distressed users drop off.
+> **Core Philosophy (From BRAINSTORM.md Section 1):**  
+> *"A 3-year-old can get free try. If it helps, he'll come again."*  
+> Distressed users late at night come beyond borderline depression. **They must NEVER face a registration wall, password creation, or email/phone verification to get help first.**
 
-### Principles:
-1. **Low Friction**: Only essential credentials initially (Name/Alias, Email or Phone, Password).
-2. **Pseudonym / Alias Support**: Clients can use a chosen display name rather than legal name for anonymity.
-3. **Optional Intake / Needs Quiz**: 3 simple preference tags (e.g. "Feeling overwhelmed", "Relationship stress") that can be skipped and completed later.
-
-### Flow Diagram
+### The 3-Stage Client Journey:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor C as Client / Seeker
+    actor C as Seeker in Distress
     participant UI as Web Frontend
-    participant Auth as Auth API
-    participant DB as PostgreSQL
+    participant Q as Redis Queue
+    participant P as Psychologist
+    participant DB as Ephemeral Store
 
-    C->>UI: Clicks "Get Started / Find Psychologist"
-    UI->>C: Prompts Display Name, Email/Mobile, Password
-    C->>UI: Submits credentials
-    UI->>Auth: POST /api/auth/client/register
-    Auth->>DB: Create User (Role: CLIENT, Status: ACTIVE)
-    Auth-->>UI: Returns Session & JWT
-    UI->>C: Optional 2-question intake ("What brings you here?")
-    C-->>UI: Selects tags or skips
-    UI->>UI: Redirects immediately to Client Dashboard
+    Note over C,UI: Stage 1: Zero-Friction Entry (0 Forms, 0 Passwords)
+    C->>UI: Lands on psycBridge
+    UI->>UI: Auto-assigns Anonymous Pseudonym (e.g. QuietFox)
+    C->>UI: 1-Click "Talk to Someone Now" (Chat or Audio-only)
+    UI->>Q: Enters live matching queue (device UUID, no PII)
+    UI-->>C: Shows 4-7-8 Breathing Grounding Exercise & queue wait (~2 min)
+
+    Note over C,P: Stage 2: The 8-10 Min Free Human Connection
+    Q->>P: Assigns QuietFox to available psychologist
+    P->>C: Free 8-10 min de-escalation & listening session
+    Note over P,C: Psychologists ask only what they need; platform forces 0 intake
+
+    Note over C,UI: Stage 3: Post-Help Account Claim (ONLY AFTER Help)
+    UI->>C: Session finishes: "How are you feeling right now?"
+    UI->>C: "Want to reconnect with Dr. Maya or save reflection notes?"
+    alt User chooses to claim profile
+        C->>UI: Inputs optional WhatsApp mobile or email -> Account Saved
+    else User chooses total privacy
+        C->>UI: Clicks "Leave with Zero Trace" -> Session tokens auto-purged
+    end
 ```
+
+### Key Seeker Principles (Frozen in V1):
+1. **No Pre-Help Account Creation**: Users NEVER create an account before their first session.
+2. **Auto-Assigned Pseudonym**: System generates a calming anonymous handle (e.g., `QuietFox`, `SereneRiver`, `KindBreeze`) with a 1-tap re-roll option.
+3. **No Video Pressure on Day 1**: Primary modalities are text chat and audio-only calls.
+4. **Stealth Quick Exit**: `Esc` or 1-tap exit immediately redirects to Google/weather to protect seekers living with hostile or stigmatizing family members.
+5. **Post-Help Claiming**: Only *after* experiencing genuine human relief does the platform ask if the user wants to attach an optional phone/email to retain their history or book follow-up therapy.
+6. **Returning Seekers**: A simple, discreet "Returning user? Sign in" link allows previously registered users to enter with a 1-click magic link.
 
 ### UI Wireframe: Client Registration
 

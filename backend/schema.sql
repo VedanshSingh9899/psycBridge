@@ -20,9 +20,9 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE IF NOT EXISTS devices (
   device_uuid TEXT PRIMARY KEY,
-  nickname VARCHAR(24) NOT NULL,
+  nickname VARCHAR(24) NOT NULL CHECK (length(btrim(nickname)) BETWEEN 1 AND 24),
   lang VARCHAR(8) NOT NULL DEFAULT 'hi' CHECK (lang IN ('hi','en')),
-  gender_pref VARCHAR(16),
+  gender_pref VARCHAR(16) CHECK (gender_pref IS NULL OR gender_pref IN ('any','female','male','nonbinary')),
   last_free_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -30,9 +30,9 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS cases (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   anon_device_uuid TEXT NOT NULL REFERENCES devices(device_uuid) ON DELETE CASCADE,
-  nickname VARCHAR(24) NOT NULL,
-  lang VARCHAR(8) NOT NULL DEFAULT 'hi',
-  gender_pref VARCHAR(16),
+  nickname VARCHAR(24) NOT NULL CHECK (length(btrim(nickname)) BETWEEN 1 AND 24),
+  lang VARCHAR(8) NOT NULL DEFAULT 'hi' CHECK (lang IN ('hi','en')),
+  gender_pref VARCHAR(16) CHECK (gender_pref IS NULL OR gender_pref IN ('any','female','male','nonbinary')),
   risk VARCHAR(8) NOT NULL DEFAULT 'low' CHECK (risk IN ('low','med','high')),
   status VARCHAR(16) NOT NULL DEFAULT 'queued'
     CHECK (status IN ('queued','in_talk','post_help','owned','referring','transferred','stabilize','closed','stuck')),
@@ -54,6 +54,22 @@ CREATE TABLE IF NOT EXISTS sessions (
   helped_vote BOOLEAN
 );
 CREATE INDEX IF NOT EXISTS idx_sess_case ON sessions(case_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_active_session_per_case
+  ON sessions(case_id)
+  WHERE ended_at IS NULL;
+
+-- A waiting case has no session yet, so this relationship is added after both
+-- tables exist. It also prevents orphaned case.session_id values.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_cases_session'
+  ) THEN
+    ALTER TABLE cases
+      ADD CONSTRAINT fk_cases_session
+      FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE SET NULL;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

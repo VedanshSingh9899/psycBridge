@@ -1,50 +1,262 @@
-const express = require("express");
-const talkNow = require("./modules/talk-now/routes");
-const session = require("./modules/session/routes");
-const auth = require("./modules/auth/routes");
+import express from 'express';
+import env from './config/env.js'
+import health from './core/health.js';
+import { initRedis, shutdownRedis } from './core/redisManager.js';
+import { initPostgres, shutdownPostgres } from './core/pgManager.js';
+import { SocketClient } from './core/socket/manager.js';
+import { MESSAGE_TYPES } from './core/socket/protocol.js';
+import logger from './utils/logger.js';
 
 const app = express();
-app.use(express.json({ limit: "32kb" }));
+import auth from './routes/auth.routes.js';
+import avatarRoutes from './routes/avatar.routes.js';
 
-// CORS open for Phase 1 local dev (frontend/index.html -> localhost:3001)
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  if (req.method === "OPTIONS") return res.sendStatus(200);
-  next();
-});
+const PORT = Number(env.PORT || 3000);
+const HOST = env.HOST || "localhost";
+const API_PREFIX = env.API_PREFIX || "";
 
-app.get("/api/v1/health", (req, res) => res.json({ ok: true, phase: 1, scope: "talk-now", time: new Date().toISOString() }));
+// Core state
+let socketClient = null;
+let serverInstance = null;
+let isShuttingDown = false;
 
-app.use("/api/v1/talk-now", talkNow);
-app.use("/api/v1", session); // mounts /talk-now/accept, /session/:id/messages, /sessions/:id/end
+app.use(express.json());
+app.use(`${API_PREFIX}/avatars`, express.static('storage/processed'));
+app.use(`${API_PREFIX}/avatars`, avatarRoutes);
+app.use(`${API_PREFIX}/auth`, auth);
 
-// Minimal coordinator peek for Phase 1 testing (no auth yet).
-// Order comes from Redis queue:talk-now; rows from PG (skips stale ids).
-app.get("/api/v1/coordinator/queue", async (req, res) => {
-  const db = require("./common/db");
-  const live = require("./common/live");
-  const ids = await live.queueList();
-  let rows = [];
-  if (ids.length) {
-    const r = await db.query(
-      `SELECT id, anon_device_uuid, nickname, lang, gender_pref, risk, status,
-              created_at, updated_at, session_id FROM cases WHERE id = ANY($1)`,
-      [ids]
-    );
-    const byId = new Map(r.rows.map((c) => [String(c.id), c]));
-    rows = ids.map((id) => byId.get(String(id))).filter(Boolean)
-      .filter((c) => c.status === "queued" && c.risk !== "high");
-  }
+app.get(`/`, (req, res) => {
+  console.log("there is a get request")
+  res.send(`Hello World!`)
+})
+
+app.get(`${API_PREFIX}/health`, (req, res) => {
+  const snap = health.snapshot();
+  const healthy = snap.redis.status === 'CONNECTED' && snap.postgres.status === 'CONNECTED';
   res.json({
-    queue_len: rows.length,
-    online_listeners: await live.onlineList(),
-    cases: rows,
+    success: true,
+    status: healthy ? 'ok' : 'degraded',
+    uptime: process.uptime(),
+    dependencies: {
+      redis: snap.redis.status,
+      postgres: snap.postgres.status,
+      worker: snap.socket.workerConnected ? 'CONNECTED' : 'DISCONNECTED',
+    },
+    workers: snap.workers,
+    timestamp: snap.timestamp,
   });
+}) // for development only
+
+// Detailed health for internal / worker
+app.get(`${API_PREFIX}/health/detailed`, (req, res) => {
+  res.json({ success: true, ...health.snapshot(), uptime: process.uptime() });
+})
+
+// Worker status proxy (via socket if available)
+app.get(`${API_PREFIX}/workers/status`, (req, res) => {
+  const snap = health.snapshot();
+  res.json({
+    success: true,
+    workerConnected: snap.socket.workerConnected,
+    lastHeartbeat: snap.socket.lastHeartbeat,
+    workers: snap.workers,
+    socket: snap.socket,
+  });
+})
+
+app.post(`/`,(req,res)=>{
+    res.json(
+      {message:`data received successfully`,
+        recivedData:req.body
+      }
+    )
 });
 
-// 404
-app.use((req, res) => res.status(404).json({ code: "NOT_FOUND", message: req.path }));
+// 404 handler for unmatched routes
+app.use((req, res) => {
+  res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } });
+});
 
-module.exports = app;
+// Central error handler (e.g. multer fileFilter errors)
+app.use((err, req, res, _next) => {
+  if (err) {
+    const status = err.status || err.statusCode || 400;
+    return res.status(status).json({ success: false, error: { code: err.code || 'BAD_REQUEST', message: err.message } });
+  }
+});
+
+// ---- Socket client (app -> worker) ----
+function initSocketClient() {
+  if (env.NODE_ENV === 'test') {
+    logger.info('[app] test env - skipping socket client');
+    return;
+  }
+
+  socketClient = new SocketClient({ host: env.WORKER_SOCKET_HOST, port: env.WORKER_SOCKET_PORT });
+
+  socketClient.on('connect', () => {
+    logger.info('[app] worker socket connected');
+  });
+
+  socketClient.on('disconnect', (reason) => {
+    logger.warn(`[app] worker socket disconnected: ${reason}`);
+  });
+
+  socketClient.on('error', (err) => {
+    // Already logged with retry scheduler - don't spam
+  });
+
+  socketClient.on('message', (msg) => {
+    handleWorkerMessage(msg);
+  });
+
+  // Fire and forget - retry logic handles reconnection
+  socketClient.connect().catch((e) => logger.warn(`[app] initial socket connect failed: ${e.message}`));
+
+  // Listen to health changes to broadcast if needed
+  health.on('change', (snap) => {
+    // App could push health:update to worker if needed
+    if (socketClient?.isConnected()) {
+      // Optional: inform worker of app health
+      // socketClient.send(MESSAGE_TYPES.HEALTH_UPDATE, snap);
+    }
+  });
+}
+
+function handleWorkerMessage(msg) {
+  switch (msg.type) {
+    case MESSAGE_TYPES.HANDSHAKE_ACK:
+      logger.info(`[app] handshake ack from worker: ${JSON.stringify(msg.payload)}`);
+      break;
+    case MESSAGE_TYPES.WORKER_READY:
+      logger.info(`[app] worker ready: ${JSON.stringify(msg.payload)}`);
+      if (msg.payload?.worker) {
+        health.setWorkerStatus(msg.payload.worker, 'READY');
+      }
+      break;
+    case MESSAGE_TYPES.WORKER_DOWN:
+      logger.warn(`[app] worker down: ${JSON.stringify(msg.payload)}`);
+      break;
+    case MESSAGE_TYPES.WORKER_ERROR:
+      logger.error(`[app] worker error: ${JSON.stringify(msg.payload)}`);
+      if (msg.payload?.worker) {
+        health.setWorkerStatus(msg.payload.worker, 'ERROR', msg.payload.error);
+      }
+      break;
+    case MESSAGE_TYPES.TASK_SUCCESS:
+      logger.info(`[app] task success: ${JSON.stringify(msg.payload)}`);
+      break;
+    case MESSAGE_TYPES.TASK_FAILED:
+      logger.warn(`[app] task failed: ${JSON.stringify(msg.payload)}`);
+      break;
+    case MESSAGE_TYPES.HEALTH_UPDATE:
+      // Worker pushed health update
+      if (msg.payload?.workers) {
+        for (const [name, info] of Object.entries(msg.payload.workers)) {
+          if (info.status) health.setWorkerStatus(name, info.status, info.lastError);
+        }
+      }
+      break;
+    case MESSAGE_TYPES.HEARTBEAT_PING:
+      // Handled in channel, but just in case
+      break;
+    default:
+      logger.info(`[app] unknown worker message: ${msg.type}`);
+  }
+}
+
+// ---- Dependency init (non-blocking) ----
+async function initDependencies() {
+  if (env.NODE_ENV === 'test') {
+    health.setRedisStatus('CONNECTED');
+    health.setPostgresStatus('CONNECTED');
+    return;
+  }
+
+  // Start in parallel, don't crash app if one fails - retry managers handle recovery
+  const pgPromise = initPostgres().catch((e) => logger.warn(`[app] postgres init failed (will retry): ${e.message}`));
+  const redisPromise = initRedis().catch((e) => logger.warn(`[app] redis init failed (will retry): ${e.message}`));
+
+  await Promise.allSettled([pgPromise, redisPromise]);
+  logger.info(`[app] dependencies init done - redis: ${health.getRedisStatus()}, postgres: ${health.getPostgresStatus()}`);
+}
+
+// ---- Server start ----
+async function startServer() {
+  await initDependencies();
+  initSocketClient();
+
+  if (process.env.NODE_ENV !== 'test') {
+    serverInstance = app.listen(PORT, HOST, () => {
+      logger.info(`Server running at http://${HOST}:${PORT}`);
+      logger.info(`[app] health at http://${HOST}:${PORT}${API_PREFIX}/health`);
+      logger.info(`[app] worker socket target ${env.WORKER_SOCKET_HOST}:${env.WORKER_SOCKET_PORT}`);
+    });
+
+    // Track server for graceful shutdown
+    serverInstance.on('error', (err) => {
+      logger.error(`[app] server error: ${err.message}`);
+    });
+  }
+}
+
+// Graceful shutdown
+async function gracefulShutdown(signal = 'SIGTERM') {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  logger.info(`[app] graceful shutdown (${signal})`);
+
+  // Stop accepting new connections
+  if (serverInstance) {
+    await new Promise((resolve) => {
+      serverInstance.close(() => {
+        logger.info('[app] http server closed');
+        resolve();
+      });
+      // Force close after 5s
+      setTimeout(resolve, 5000).unref();
+    });
+  }
+
+  // Close socket client
+  try {
+    if (socketClient) {
+      await socketClient.shutdown();
+      logger.info('[app] socket client closed');
+    }
+  } catch (e) {
+    logger.warn(`[app] socket shutdown error: ${e.message}`);
+  }
+
+  // Close dependencies
+  await shutdownRedis().catch((e) => logger.warn(`[app] redis shutdown error: ${e.message}`));
+  await shutdownPostgres().catch((e) => logger.warn(`[app] pg shutdown error: ${e.message}`));
+
+  logger.info('[app] shutdown complete');
+  setTimeout(() => process.exit(0), 200);
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('uncaughtException', (err) => {
+  logger.error(`[app] uncaughtException: ${err.message}\n${err.stack}`);
+  // Don't crash on isolated errors if possible - but log
+});
+process.on('unhandledRejection', (reason) => {
+  logger.error(`[app] unhandledRejection: ${reason}`);
+});
+
+// Only auto-start when imported normally (not test)
+if (process.env.NODE_ENV !== 'test') {
+  startServer().catch((err) => {
+    logger.error(`[app] startup failed: ${err.message}\n${err.stack}`);
+    process.exit(1);
+  });
+} else {
+  // In test, still init health synchronously for mocks
+  health.setRedisStatus('CONNECTED');
+  health.setPostgresStatus('CONNECTED');
+}
+
+export default app;
+export { gracefulShutdown, initDependencies, handleWorkerMessage };

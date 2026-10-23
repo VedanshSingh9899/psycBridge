@@ -129,16 +129,19 @@ Auxiliary helpers `authorize(...roles)` and `requireSameInstitute` exist but are
 
 ## Avatars (`/avatars`)
 
-Mounted at `${API_PREFIX}/avatars`. **Currently no authentication middleware is attached** (`src/routes/avatar.routes.js` does not use `authenticate`). This is a known gap - see docs/setup.md. All endpoints are public. The `auth.test.js` avatar suite documents this.
+Mounted at `${API_PREFIX}/avatars`. Avatar reads, uploads, and deletes require
+a Bearer access token and the `:userId` must match the authenticated user's
+`user_id`. Requests for another user's avatar return a generic 404. Job status
+also requires authentication.
 
 Static serving: `express.static('storage/processed')` also mounted at `/avatars` - files are browsable as `/avatars/<userId>/small.webp` etc.
 
 | Method | Endpoint | Auth (actual) | Description |
 |--------|----------|---------------|-------------|
-| POST | `/avatars/:userId` | No (intended Yes) | Upload avatar. `multipart/form-data` field `avatar`. Multer memory storage, 5MB, JPEG/PNG/WebP only. Saves raw to `src/storage/raw/` and queues BullMQ job. Returns `202 { message, jobId, statusUrl }`. |
-| GET | `/avatars/:userId` | No | Streams `small.webp` from `src/storage/processed/<userId>/small.webp`. Sets `Content-Type: image/webp`, `X-Avatar-Path`, `X-Avatar-Updated-At`. 404 if no DB record or file missing. |
-| DELETE | `/avatars/:userId` | No | Deletes `src/storage/processed/<userId>/` dir and DB row. Always 200 even if nothing existed. |
-| GET | `/avatars/jobs/:jobId/status` | No | BullMQ job status. 404 if job not found else `{ jobId, state, result, failReason }`. States: `waiting` | `active` | `completed` | `failed` etc. |
+| POST | `/avatars/:userId` | Bearer + owner | Upload avatar. `multipart/form-data` field `avatar`. Multer memory storage, 5MB, JPEG/PNG/WebP only. Saves raw to `src/storage/raw/` and queues BullMQ job. Returns `202 { message, jobId, statusUrl }`. |
+| GET | `/avatars/:userId` | Bearer + owner | Streams `small.webp` from `src/storage/processed/<userId>/small.webp`. Sets `Content-Type: image/webp`, `X-Avatar-Path`, `X-Avatar-Updated-At`. 404 if no DB record or file missing. |
+| DELETE | `/avatars/:userId` | Bearer + owner | Deletes `src/storage/processed/<userId>/` dir and DB row. Always 200 even if nothing existed. |
+| GET | `/avatars/jobs/:jobId/status` | Bearer | BullMQ job status. 404 if job not found else `{ jobId, state, result, failReason }`. States: `waiting` \| `active` \| `completed` \| `failed` etc. |
 
 ### Avatar processing (worker)
 `src/worker/avatar.worker.js` (run separately: `npm run worker` or `node src/worker/avatar.worker.js`):

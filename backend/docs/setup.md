@@ -1,5 +1,9 @@
 # Setup & Running
 
+> The runnable Phase 1.5 Talk Now schema is [`../schema.sql`](../schema.sql).
+> The older academic/EdTech schema at `src/models/databse.sql` is retained for
+> legacy auth/profile work and is not interchangeable with the Talk Now schema.
+
 This merges the former `how_to_run.md` and `postgre.md` (which were moved here). Original files remain at root for backward compat but canonical docs are here.
 
 ## Requirements
@@ -15,7 +19,7 @@ Optional: Docker + Docker Compose if you prefer containers.
 
 ```bash
 git clone <repo>
-cd Edtech_backend
+cd psycBridge\backend
 npm i
 
 # 1. env
@@ -23,23 +27,20 @@ cp src/config/.env.example src/config/.env
 # edit src/config/.env - fill PG_*, REDIS_URL, JWT_SECRET etc.
 # also cp .env.example .env if you use root env (not required, src/config/.env is primary)
 
-# 2. DB - create schema
-psql -U postgres
-CREATE DATABASE sanshrita;
-\c sanshrita
-\i src/models/databse.sql
-# or: psql -U postgres -d sanshrita -f src/models/databse.sql
+# 2. initialize the Phase 1.5 Talk Now database
+psql -U postgres -c "CREATE DATABASE psycbridge;"
+psql -U postgres -d psycbridge -f schema.sql
 
 # 3. verify services
 redis-cli ping        # -> PONG
-psql -U postgres -d sanshrita -c "SELECT count(*) FROM roles;"
+psql -U postgres -d psycbridge -c "\dt"
 
-# 4. run app (from repo root, not src/)
-npm run dev        # nodemon src/app.js -> http://localhost:3000
+# 4. run app
+npm run dev          # node src/index.js -> http://localhost:3000
 # or
-npm start          # node src/app.js
+npm start
 
-# 5. run central worker manager (second terminal, from repo root)
+# 5. run central worker manager (second terminal)
 npm run worker     # node src/worker/worker.js (starts avatar + pdf workers, socket server)
 # or: node src/worker/worker.js
 # legacy avatar standalone: npm run worker:avatar (deprecated)
@@ -96,7 +97,15 @@ Primary file: `src/config/.env` (loaded by `src/config/env.js` via `path.join(im
 
 ## Database setup
 
-SQL schema: `src/models/databse.sql` (note spelling `databse`, kept for compat). Includes:
+For the current Talk Now flow, use `schema.sql`. It creates:
+
+- `devices`, `cases`, `sessions`, `messages`, and `listener_presence`
+- UUID identifiers for cases, sessions, and messages
+- ownership and lifecycle foreign keys, including the case/session link
+- constraints for supported languages, risk/status values, and session channels
+
+The legacy academic schema is `src/models/databse.sql` (note spelling
+`databse`, kept for compatibility). It includes:
 
 - `institutes`, `users`, `roles` (seed admin/teacher/student), `user_roles`, `students`, `teachers`, `programs`, `subjects`, `program_subjects`, `academic_sessions`, `lectures`, `attendance`, `announcements`, `goal_status`+`personal_goals`, `user_avatar`, `blacklisted_tokens`, indexes.
 

@@ -1,5 +1,10 @@
 # Database Schema
 
+> This document describes the legacy academic schema in
+> `src/models/databse.sql`. The current Phase 1.5 Talk Now schema is
+> [`../schema.sql`](../schema.sql); do not apply both files to the same
+> database unless you intentionally run both product areas together.
+
 ## Overview
 
 PostgreSQL database with UUID primary keys, foreign key constraints, and indexes for performance.

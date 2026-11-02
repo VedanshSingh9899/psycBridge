@@ -8,7 +8,7 @@
 - **Docker Desktop** (running) — check with `docker info`
 - **Node.js 18+** — only for the local-dev path (§3); check with `node -v`
 - A browser (Chrome/Edge)
-- Ports **3000** (backend) and **5173** (frontend) free
+- Ports **3000** (backend), **5173** (frontend) and **3001** (web) free
 
 ## 2. Run everything (Docker — recommended)
 
@@ -73,7 +73,32 @@ cd frontend; npm install; npm run dev -- --host --port 5173
 
 Backend fails fast on boot if PG or Redis is unreachable (see the hint it prints).
 
-## 4. Full API flow (copy-paste PowerShell)
+## 4. Design mockup previews (Next.js `web` app)
+
+Every HTML mockup from `step1_design/02_DESIGNS/mockups/` has been ported to
+React + Tailwind in `web/components/designs/`, previewable at the routes below.
+
+```powershell
+cd web; npm install; npm run dev   # -> http://localhost:3001
+```
+
+In Docker (already the case): `docker compose up -d --build web` exposes it at
+`http://localhost:3001`. Point it at a local backend with
+`web/.env.local` → `NEXT_PUBLIC_API_URL=http://localhost:3000/api/v1`.
+
+| URL | Ported mockup |
+|-----|---------------|
+| `http://localhost:3001/designs` | index of all design ports |
+| `http://localhost:3001/designs/client-talk-now` | `client_talk_now.html` — 0-click Talk Now, queue, post-help |
+| `http://localhost:3001/designs/client-auth` | `client_auth.html` — sanctuary register / sign-in |
+| `http://localhost:3001/designs/psychologist-registration` | `psychologist_registration.html` — 5-step wizard |
+| `http://localhost:3001/designs/psychologist-login` | `psychologist_login.html` — Password / Quick-OTP |
+| `http://localhost:3001/designs/psychologist-dashboard` | `psychologist_dashboard.html` — Clinician OS (provisional/verified switcher) |
+
+Production check: `cd web; npm run build` (all routes prerender statically,
+including the 6 `/designs` pages).
+
+## 5. Full API flow (copy-paste PowerShell)
 
 ```powershell
 # 1. join (nickname auto-made if omitted, lang hi|en)
@@ -116,7 +141,7 @@ Invoke-RestMethod http://localhost:3000/api/v1/coordinator/queue
 
 Or run all of the above at once: `powershell -ExecutionPolicy Bypass -File docs/seed.demo.ps1`
 
-## 5. Config you may want to change
+## 6. Config you may want to change
 
 Backend tunables in `backend/src/config.js` (rebuild/restart after edit);
 infra URLs via env (`DATABASE_URL`, `REDIS_URL`, `PORT`):
@@ -129,7 +154,7 @@ infra URLs via env (`DATABASE_URL`, `REDIS_URL`, `PORT`):
 | `queueCap` | 50 | join over cap → `429 QUEUE_FULL` |
 | `messageExpiryH` | 48 | chats auto-burned (hourly sweeper) |
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | Cause → fix |
 |---------|-------------|
@@ -143,7 +168,7 @@ infra URLs via env (`DATABASE_URL`, `REDIS_URL`, `PORT`):
 | `hours_open=false` | you're outside 19–23 IST — expected, join still works, ETA points at next slot |
 | `pro.localhost` doesn't resolve | use Chrome/Edge (resolves `*.localhost` natively); else add `127.0.0.1 pro.localhost admin.localhost` to hosts (admin rights) |
 
-## 7. What's NOT running here
+## 8. What's NOT running here
 
 Sockets, LiveKit, real OTP/SMS, payments, P2 Circle/Brief/booking modules
 (`TODO.md` placeholders only). Message bodies are stored **plaintext** in PG

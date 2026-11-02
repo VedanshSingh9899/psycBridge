@@ -4,7 +4,8 @@ import redisClient from '../../db/redis.js';
 import {pool} from '../../db/postgress.js';
 import env from "../../config/env.js";
 import logger from "../../utils/logger.js";
-import {signup} from '../auth/auth.services.js'
+import { signup } from '../auth/auth.services.js'
+import { requestPasswordReset, verifyPasswordResetOtp } from '../auth/password-reset.services.js'
 import {normalizeRole, requireField, sanitizeUser, authError} from '../../utils/validator.js'
 import { error } from "node:console";
 
@@ -41,6 +42,9 @@ const PUBLIC_ROLES = new Set(['student', 'teacher', 'admin']); // Example roles
 export async function sendOTP(body) {
   await ensureRedis();
   ensurePostgres();
+  if (body.otpType === 'forgot-password') {
+    return requestPasswordReset(body);
+  }
   if (body.otpType === 'signup') {
     // Handle signup OTP logic
     console.log("body.otpType = ", body.otpType);
@@ -116,6 +120,9 @@ export async function verifyOtp(body) {
   requireField(email, 'email');
   requireField(otp, 'otp');
   //1.get otp from redis
+  if(otpType === 'forgot-password'){
+    return verifyPasswordResetOtp(body);
+  }
   if(otpType == 'signup'){
     console.log("its a signup process")
   }
@@ -196,11 +203,12 @@ async function validPhone(redisClient, client, phone) {
     return true;
 }
 async function storeOtpInRedis(redisClient,email, password, phone, institute_id, role, otpType, profile, otp) {
-  
+  const phoneStr = phone == null ? '' : String(phone);
+
   try {
     logger.info("Storing OTP in Redis");
     await redisClient.hSet(`email:${email}`, {
-      phone,
+      phone: phoneStr,
       institute_id,
       role,
       otp: String(otp),
@@ -211,7 +219,9 @@ async function storeOtpInRedis(redisClient,email, password, phone, institute_id,
       console.log("expire_at:", String(Date.now() + OTP_EXPIRATION * 1000));
       console.log(OTP_EXPIRATION);
     await redisClient.expire(`email:${email}`, OTP_EXPIRATION);
-    await redisClient.set(`${phone}`, `${email}`, { EX: OTP_EXPIRATION, NX: true });
+    if (phoneStr) {
+      await redisClient.set(phoneStr, `${email}`, { EX: OTP_EXPIRATION, NX: true });
+    }
     logger.info("OTP stored in Redis");
     return true;
   } catch (err) {

@@ -17,6 +17,7 @@ services:
       # PG18+: mount the parent dir (data lives in a versioned subdir)
       - pgdata:/var/lib/postgresql
       - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/auth-schema.sql:/docker-entrypoint-initdb.d/02-auth-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d psycbridge"]
       interval: 5s
@@ -40,7 +41,14 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/psycbridge
+      # src/app.js + src/config/env.js read PG_*/REDIS_URL (DATABASE_URL is legacy)
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: postgres
+      PG_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PG_DATABASE: psycbridge
       REDIS_URL: redis://redis:6379
+      HOST: 0.0.0.0
     depends_on:
       postgres:
         condition: service_healthy

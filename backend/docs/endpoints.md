@@ -25,14 +25,16 @@ Mounted at `${API_PREFIX}/auth` via `src/routes/auth.routes.js`.
 |--------|----------|------|-------------|
 | POST | `/auth/signup/send-otp` | No | Generate & store OTP for signup (needs `email`, `institute_id`, `role`). Validates role & institute, checks email not taken, stores hash in Redis, sends email via nodemailer (currently commented). Returns `200 { success:true, message:"OTP sent successfully"}`. |
 | POST | `/auth/signup/verify-otp` | No | Verify OTP then create user. Calls `otp.services.verifyOtp` -> `auth.services.signup` inside transaction (insert `users`, `user_roles`, student/teacher profile). Returns tokens. |
-| POST | `/auth/forgot-password/send-otp` | No | Same `sendOTP` but `otpType=forgot-password`. Shares validation. |
-| POST | `/auth/forgot-password/verify-otp` | No | Same `verifyOtp` with `otpType=forgot-password`. |
+| POST | `/auth/forgot-password/send-otp` | No | Password reset OTP for an **existing** account. Body: `{ email }`. Stores hash in Redis key `pwreset:${email}` (5 min TTL) and emails it. Errors: `404 ACCOUNT_NOT_FOUND`, `410 OTP_EXPIRED`. |
+| POST | `/auth/forgot-password/verify-otp` | No | Verify reset OTP + set new password. Body: `{ email, otp, password }` (min 8 chars). Updates `users.password_hash`, nulls `refresh_token` (kills active sessions), deletes the Redis key. |
+| POST | `/auth/google` | No | **Space reserved for Google OAuth.** While `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are unset returns `200 { success:true, message:"Google OAuth is reserved but not configured", data:{ authUrl:null, nextStep:"Set GOOGLE_CLIENT_ID…" }}`. With config: returns the real consent URL `{ authUrl }`. |
+| GET | `/auth/google/callback` | No | **Google OAuth callback — space reserved.** Currently answers `501 { code:"GOOGLE_NOT_IMPLEMENTED" }`. Implementation steps are stubbed & commented in `src/services/auth/google.auth.services.js`; routes/controller/env are already wired. |
 | POST | `/auth/login` | No | Login with `email` + `password`. Also accepts optional `accessToken`/`refreshToken` in body to short-circuit (if valid, returns user without password). Returns `{ user, tokens { accessToken, refreshToken }}`. |
 | POST | `/auth/refresh` | No | Requires `refreshToken` in body. Verifies refresh token, checks `users.refresh_token` matches, rotates tokens. |
 | POST | `/auth/logout` | Yes (Bearer) | Blacklists `accessToken` (`blacklisted_tokens` table) and nulls `refresh_token`. |
 | GET | `/auth/me` | Yes (Bearer) | Returns current user profile `{ user: sanitizedUser }`. |
-| POST | `/auth/forgot-password` | No | Stub. Returns `{ nextStep:"TODO: send OTP for password reset" }` wrapped in `sendSuccess` -> `{ success:true, message:"Password reset flow started", nextStep:...}`. |
-| POST | `/auth/reset-password` | No | Stub. Returns `{ nextStep:"TODO: verify OTP and reset password" }`. |
+| POST | `/auth/forgot-password` | No | Real flow now (delegates to `services/auth/password-reset.services.js`). Body: `{ email }` → sends reset OTP. |
+| POST | `/auth/reset-password` | No | Real flow now. Body: `{ email, otp, password }` → verifies OTP and rotates the password. |
 
 > **Note:** `POST /auth/dev/otp` mentioned in older docs does **not** exist in code. If you need it, add a dev-only route.
 
@@ -215,3 +217,43 @@ HTTP status is `err.statusCode` or 500. Common codes: `VALIDATION_ERROR` 400, `I
 ## Environment & Prefix
 
 See `docs/setup.md` for `API_PREFIX` behavior and env vars.
+
+---
+
+## Live-stack validation notes (2026-10-23)
+
+What was verified end-to-end against the running compose stack
+(`docker compose up -d --build`, backend on :3000, `PG_*`/`REDIS_URL` wired to the
+containerized Postgres/Redis, `HOST=0.0.0.0` so the container answers on the
+published port):
+
+- `GET /health` → `status=ok`, `redis=CONNECTED`, `pg=CONNECTED`.
+- `GET /api/v1/health` → 404 `NOT_FOUND` (legacy route intentionally not mounted).
+- `GET /auth/google` → 200 "Google OAuth is reserved but not configured" (`authUrl: null`).
+- Full signup via OTP (`demo.student@example.com`, role `student`) → login →
+  `/auth/me` → `/auth/refresh` → logout → access + refresh tokens both rejected after logout.
+- Full forgot-password round-trip → password changed, all sessions logged out,
+  old password rejected (`401 INVALID_CREDENTIALS`), new password accepted,
+  demo password restored afterwards.
+
+ Demo account: `demo.student@example.com` / `SecurePass2026!`
+ (institute "psycBridge Demo Institute", auto-seeded by `auth-schema.sql`).
+
+Auth tables live in `backend/auth-schema.sql` (`users`, `institutes`, `roles`,
+`user_roles`, `students`, `teachers`, `blacklisted_tokens`, plus
+`google_id`/`auth_provider` columns reserved for OAuth). Apply manually with
+`psql -U postgres -d psycbridge -f backend/auth-schema.sql`, or let docker
+compose mount it as `/docker-entrypoint-initdb.d/02-auth-schema.sql` on a fresh
+Postgres volume. The compose DB has Phase-1 talk-now tables (`backend/schema.sql`)
++ these auth tables; the legacy `sanshrita` DB described in comments is not
+provisioned anywhere in-repo.
+
+Email is not configured in the stack (`SMTP_HOST` unset), so `sendOtpToEmail`
+fails and is swallowed — OTPs are valid in Redis but no email arrives. For manual
+testing, read the OTP directly
+(`docker exec psycbridge-redis-1 redis-cli HGETALL "email:<address>"` /
+`"pwreset:<address>"` and use the `otp` field).
+
+Compose backend env (`docker-compose.yml`): `src/app.js` reads `PG_HOST`,
+`PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DATABASE` — `DATABASE_URL` alone is
+ignored, so all five plus `REDIS_URL` and `HOST=0.0.0.0` are set explicitly.

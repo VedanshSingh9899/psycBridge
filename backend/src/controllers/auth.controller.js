@@ -1,4 +1,5 @@
 import * as authService from '../services/auth/auth.services.js';
+import * as googleService from '../services/auth/google.auth.services.js';
 import logger from '../utils/logger.js'
 import * as otpService from '../services/auth/otp.services.js'
 import {sendSuccess, sendError} from '../utils/response.js'
@@ -92,6 +93,34 @@ export async function resetPassword(req, res) {
   try {
     const result = await authService.resetPassword(req.body);
     return sendSuccess(res, 200, 'Password reset completed', result);
+  } catch (err) {
+    return sendError(res, err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Google OAuth — space reserved (see src/services/auth/google.auth.services.js)
+// ---------------------------------------------------------------------------
+
+export async function googleAuth(req, res) {
+  try {
+    if (!googleService.isGoogleConfigured()) {
+      return sendSuccess(res, 200, 'Google OAuth is reserved but not configured', {
+        authUrl: null,
+        nextStep: 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI in backend/src/config/.env to enable',
+      });
+    }
+    const result = await googleService.buildGoogleAuthUrl();
+    return sendSuccess(res, 200, 'Google OAuth consent URL', { authUrl: result });
+  } catch (err) {
+    return sendError(res, err);
+  }
+}
+
+export async function googleCallback(req, res) {
+  try {
+    const result = await googleService.exchangeGoogleCode(req.query?.code);
+    return sendSuccess(res, 200, 'Google sign-in successful', result);
   } catch (err) {
     return sendError(res, err);
   }

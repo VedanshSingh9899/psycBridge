@@ -421,27 +421,12 @@ export async function getMe(userId) {
   };
 }
 
-export async function forgotPassword() {
-
-  // Future flow:
-  // 1. Accept email.
-  // 2. Generate OTP using otp.js.
-  // 3. Send OTP using mailer.js.
-  // 4. Store hashed OTP with expiry in Redis or a DB table.
-  // 5. Return a generic success message even if email does not exist.
-  return {
-    nextStep: 'TODO: send OTP for password reset',
-  };
+export async function forgotPassword(body) {
+  const { requestPasswordReset } = await import('./password-reset.services.js');
+  return requestPasswordReset(body);
 }
 
-export async function resetPassword() {
-  // Future flow:
-  // 1. Accept email, OTP, and new password.
-  // 2. Verify OTP using otp.js.
-  // 3. Hash new password.
-  // 4. Update users.password_hash.
-  // 5. Clear users.refresh_token so old sessions cannot continue.
-  return {
-    nextStep: 'TODO: verify OTP and reset password',
-  };
+export async function resetPassword(body) {
+  const { verifyPasswordResetOtp } = await import('./password-reset.services.js');
+  return verifyPasswordResetOtp(body);
 }

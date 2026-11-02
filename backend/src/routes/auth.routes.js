@@ -9,6 +9,8 @@ import {
   signup,
   sendOTP,
   verifyOtp,
+  googleAuth,
+  googleCallback,
 } from '../controllers/auth.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
@@ -36,5 +38,10 @@ router.get('/me', authenticate, getMe);
 // controller/service until OTP + mailer behavior is finalized.
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
+
+// Google OAuth — space reserved. Endpoints answer 501 GOOGLE_NOT_CONFIGURED /
+// GOOGLE_NOT_IMPLEMENTED until the env + service stubs are filled in.
+router.get('/google', googleAuth);
+router.get('/google/callback', googleCallback);
 
 export default router;

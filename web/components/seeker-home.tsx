@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   Headphones,
@@ -14,7 +15,6 @@ import {
   Sparkles,
   Wind,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { api, friendlyJoinError, getDeviceUuid } from '@/lib/api'
 
 type PortalView = 'home' | 'sessions' | 'resources'
@@ -27,17 +27,19 @@ interface Msg {
   created_at?: string
 }
 
-const SOS_FALLBACK = [{ name: 'Partner Helpline', phone: '1800-XXX-XXXX' }]
+const SOS_FALLBACK = [
+  { name: 'Tele-MANAS (24x7 National Helpline)', phone: '14416' },
+  { name: 'Partner Crisis Helpline', phone: '1800-XXX-XXXX' },
+]
 
 const resources = [
-  { title: 'A softer way back to sleep', meta: 'Audio · 8 min', tone: 'violet' },
-  { title: 'When everything feels like too much', meta: 'Guided pause · 4 min', tone: 'green' },
-  { title: 'You are allowed to take up space', meta: 'Reflection · 3 min', tone: 'gold' },
+  { title: '4-7-8 breathing grounding routine', meta: 'Guided pause · 4 min' },
+  { title: 'Settling racing thoughts at night', meta: 'Audio · 8 min' },
+  { title: 'Preparing for your first conversation', meta: 'Reflection · 3 min' },
 ]
 
 export default function SeekerHome() {
   const [view, setView] = useState<PortalView>('home')
-  // live Talk Now flow (Phase 1 API)
   const [step, setStep] = useState<Step>('idle')
   const [err, setErr] = useState('')
   const [lang, setLang] = useState<'hi' | 'en'>('hi')
@@ -50,6 +52,7 @@ export default function SeekerHome() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [draft, setDraft] = useState('')
   const [voteMsg, setVoteMsg] = useState('')
+  const [checkinNote, setCheckinNote] = useState('')
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const chatRef = useRef<HTMLDivElement>(null)
@@ -60,7 +63,6 @@ export default function SeekerHome() {
     chatRef.current?.scrollTo(0, chatRef.current.scrollHeight)
   }, [messages, step])
 
-  // poll queue → wait for session_id
   useEffect(() => {
     if (step !== 'queued' || !caseId) return
     let stop = false
@@ -87,7 +89,6 @@ export default function SeekerHome() {
     }
   }, [step, caseId])
 
-  // poll chat messages
   useEffect(() => {
     if (step !== 'chat' || !sessionId) return
     let stop = false
@@ -107,7 +108,6 @@ export default function SeekerHome() {
     }
   }, [step, sessionId])
 
-  // session clock (8-min wrap nudge, 10-min close — matches backend config)
   useEffect(() => {
     if (step !== 'chat') return
     const t = setInterval(() => setNow(Date.now()), 5000)
@@ -168,8 +168,8 @@ export default function SeekerHome() {
       if (helped_vote !== undefined) {
         setVoteMsg(
           helped_vote
-            ? 'Glad it helped a little. Come back anytime 7–11pm.'
-            : 'Thanks for telling us. Try a follow-up chat tomorrow.',
+            ? 'Glad it helped a little. Come back anytime 7–11 PM IST.'
+            : 'Thanks for telling us. You can try a follow-up session anytime.',
         )
       }
       setStep('done')
@@ -186,64 +186,462 @@ export default function SeekerHome() {
   }
 
   return (
-    <main className="portal-shell">
-      <header className="portal-header">
-        <Link href="/" className="brand-mark"><span>pb</span><div><strong>PB Wellness</strong><small>A quiet place to begin</small></div></Link>
-        <nav className="portal-nav" aria-label="Seeker portal navigation">
-          {([['home', 'My space'], ['sessions', 'Sessions'], ['resources', 'Resources']] as const).map(([id, label]) => (
-            <button key={id} className={view === id ? 'portal-nav-active' : ''} onClick={() => { setView(id); if (inFlow) leaveFlow() }}>{label}</button>
-          ))}
-        </nav>
-        <Link href="/login" className="seeker-login">Sign out <ArrowRight /></Link>
+    <div className="min-h-screen bg-[#F6F8FA] text-[#0A2540] flex flex-col">
+      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5 text-[#0A2540] no-underline">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#0F5257] text-xs font-bold text-white">
+              PB
+            </span>
+            <span>
+              <strong className="block text-sm font-semibold leading-tight">psycBridge</strong>
+              <span className="block text-[11px] text-[#64748B]">Confidential Talk Now · India</span>
+            </span>
+          </Link>
+
+          <nav className="flex items-center gap-1 text-xs font-medium" aria-label="Seeker portal navigation">
+            {([
+              ['home', 'Talk Now'],
+              ['sessions', 'Sessions'],
+              ['resources', 'Resources'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setView(id)
+                  if (inFlow) leaveFlow()
+                }}
+                className={`rounded-md px-3 py-1.5 transition-colors ${
+                  view === id
+                    ? 'bg-[#F0FDFA] text-[#0F5257] font-semibold'
+                    : 'text-[#475569] hover:text-[#0A2540] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-3 text-xs">
+            <Link href="/professional/register" className="hidden sm:inline-block text-[#475569] hover:text-[#0A2540] no-underline">
+              For Practitioners
+            </Link>
+            <Link href="/login" className="font-semibold text-[#0F5257] hover:underline no-underline">
+              Sign in
+            </Link>
+          </div>
+        </div>
       </header>
 
-      <div className="portal-content">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         {inFlow ? (
-          <section className="portal-page">
-            {step === 'joining' && <article className="next-talk-card"><div className="card-kicker"><span className="live-dot" /> CONNECTING</div><h2>Finding your quiet match…</h2><p>You can use an alias. We’ll keep your first step simple.</p></article>}
-            {step === 'triage' && <article className="next-talk-card"><div className="card-kicker">A QUICK CHECK · YOU CAN SKIP</div><h2>Are you feeling unsafe with yourself right now?</h2><div className="triage-row"><Button variant="outline" onClick={() => answerTriage('yes')}>Yes</Button><Button variant="outline" onClick={() => answerTriage('no')}>No</Button><Button onClick={() => answerTriage('skip')}>Skip →</Button></div></article>}
-            {step === 'queued' && <article className="next-talk-card"><div className="card-kicker"><span className="live-dot" /> IN QUEUE{position > 0 ? ` · #${position}` : ''}</div><h2>We’re keeping your place, {alias}.</h2><p>Keep this tab open. We’ll be with you soon{etaMin > 0 ? ` (~${etaMin} min)` : ''}.</p><div className="triage-row"><Button variant="outline" onClick={leaveFlow}>Leave queue</Button></div></article>}
-            {step === 'sos' && <article className="next-talk-card"><div className="card-kicker">YOU MATTER · GET HUMAN HELP NOW</div><h2>A supervised listener has been paged.</h2>{(helplines.length > 0 ? helplines : SOS_FALLBACK).map((h) => <p key={h.phone}>📞 {h.name}: <strong>{h.phone}</strong> (24×7)</p>)}<p>Stay on this screen.</p><div className="triage-row"><Button variant="outline" onClick={leaveFlow}>Back to start</Button></div></article>}
-            {step === 'chat' && <article className="next-talk-card"><div className="card-kicker">{minsLeft <= 2 ? `WRAPPING UP… ${minsLeft.toFixed(0)} MIN LEFT` : `${minsLeft.toFixed(0)} MIN LEFT OF YOUR FREE CHAT`}</div><h2>Talking now — take your time.</h2><div className="chat-area seeker-chat" ref={chatRef}>{messages.length === 0 && <div className="chat-time">No messages yet. Say hi — take your time.</div>}{messages.map((m, i) => <div key={m.id ?? i} className={`bubble ${m.sender === 'seeker' ? 'bubble-me' : 'bubble-them'}`}>{m.body}</div>)}</div><form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type here…" maxLength={2000} /><button className="send-button" type="submit" aria-label="Send"><ArrowRight /></button></form><div className="triage-row"><Button variant="outline" onClick={() => endChat(undefined)}>End chat</Button></div></article>}
-            {step === 'done' && <article className="next-talk-card"><div className="card-kicker">THANK YOU FOR TRUSTING US</div><h2>Did this help a little?</h2><p>{voteMsg || 'Your chat has ended.'}</p><div className="triage-row"><Button onClick={() => endChat(true)}>👍 Yes</Button><Button variant="outline" onClick={() => endChat(false)}>👎 Not really</Button></div><div className="triage-row"><Button variant="outline" onClick={leaveFlow}>Back to my space</Button></div></article>}
-            {err && <p className="seeker-error">{err}</p>}
+          <section className="mx-auto max-w-2xl">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-[0_1px_3px_rgba(10,37,64,0.06)]">
+              {step === 'joining' && (
+                <div>
+                  <p className="font-pro-mono text-xs font-medium uppercase tracking-wider text-[#0F5257]">
+                    Connecting
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold text-[#0A2540]">Finding your quiet match…</h2>
+                  <p className="mt-1 text-sm text-[#475569]">
+                    No login or real name required. We assign an alias automatically.
+                  </p>
+                </div>
+              )}
+
+              {step === 'triage' && (
+                <div>
+                  <p className="font-pro-mono text-xs font-medium uppercase tracking-wider text-[#0F5257]">
+                    Quick safety check · Optional
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold text-[#0A2540]">
+                    Are you feeling unsafe with yourself right now?
+                  </h2>
+                  <p className="mt-1 text-sm text-[#475569]">
+                    This helps us connect you directly to 24×7 crisis helplines if needed.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => answerTriage('yes')}
+                      className="h-10 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 text-sm font-medium text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    >
+                      Yes, need urgent help
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => answerTriage('no')}
+                      className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0A2540] hover:bg-[#F8FAFC]"
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => answerTriage('skip')}
+                      className="h-10 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white hover:bg-[#0B3F43]"
+                    >
+                      Skip →
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {step === 'queued' && (
+                <div>
+                  <p className="inline-flex items-center gap-1.5 font-pro-mono text-xs font-semibold text-[#059669]">
+                    <span className="size-2 rounded-full bg-[#059669]" /> In Queue{position > 0 ? ` · #${position}` : ''}
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold text-[#0A2540]">We are keeping your place, {alias}.</h2>
+                  <p className="mt-1 text-sm text-[#475569]">
+                    Keep this tab open — a supervised listener will connect shortly
+                    {etaMin > 0 ? ` (~${etaMin} min)` : ''}.
+                  </p>
+                  <div className="mt-5">
+                    <button
+                      type="button"
+                      onClick={leaveFlow}
+                      className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      Leave queue
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {step === 'sos' && (
+                <div className="space-y-4">
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#B91C1C]">
+                      Immediate Human Support
+                    </p>
+                    <h2 className="mt-1 text-xl font-semibold text-[#0A2540]">
+                      A supervised listener has been paged.
+                    </h2>
+                    <div className="mt-3 space-y-2 text-sm text-[#334155]">
+                      {(helplines.length > 0 ? helplines : SOS_FALLBACK).map((h) => (
+                        <p key={h.phone} className="font-medium">
+                          📞 {h.name}: <strong className="font-pro-mono text-[#0A2540]">{h.phone}</strong>
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={leaveFlow}
+                    className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                  >
+                    Back to start
+                  </button>
+                </div>
+              )}
+
+              {step === 'chat' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                    <div>
+                      <p className="font-pro-mono text-xs font-semibold text-[#0F5257]">
+                        {minsLeft <= 2 ? `WRAPPING UP · ${minsLeft.toFixed(0)} MIN LEFT` : `${minsLeft.toFixed(0)} MIN LEFT · FREE SESSION`}
+                      </p>
+                      <h2 className="text-lg font-semibold text-[#0A2540]">Private anonymous chat ({alias})</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => endChat(undefined)}
+                      className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      End chat
+                    </button>
+                  </div>
+
+                  <div
+                    className="flex h-72 flex-col gap-2.5 overflow-y-auto rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                    ref={chatRef}
+                  >
+                    {messages.length === 0 && (
+                      <p className="my-auto text-center text-xs text-[#64748B]">
+                        No messages yet. Say hello whenever you are ready.
+                      </p>
+                    )}
+                    {messages.map((m, i) => (
+                      <div
+                        key={m.id ?? i}
+                        className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                          m.sender === 'seeker'
+                            ? 'self-end bg-[#0F5257] text-white'
+                            : 'self-start border border-[#E2E8F0] bg-white text-[#0A2540]'
+                        }`}
+                      >
+                        {m.body}
+                      </div>
+                    ))}
+                  </div>
+
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      send()
+                    }}
+                  >
+                    <input
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder="Write how you're feeling…"
+                      maxLength={2000}
+                      className="h-11 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0A2540] outline-none focus:border-[#0F5257]"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-[#0F5257] px-4 text-sm font-medium text-white hover:bg-[#0B3F43]"
+                    >
+                      Send <ArrowRight className="size-4" />
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {step === 'done' && (
+                <div className="space-y-4">
+                  <p className="font-pro-mono text-xs font-semibold uppercase tracking-wider text-[#059669]">
+                    Session Complete
+                  </p>
+                  <h2 className="text-xl font-semibold text-[#0A2540]">Did this conversation help a little?</h2>
+                  <p className="text-sm text-[#475569]">{voteMsg || 'Your anonymous chat has closed.'}</p>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => endChat(true)}
+                      className="h-10 rounded-lg bg-[#0F5257] px-4 text-sm font-medium text-white hover:bg-[#0B3F43]"
+                    >
+                      👍 Yes, it helped
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => endChat(false)}
+                      className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      👎 Not really
+                    </button>
+                    <button
+                      type="button"
+                      onClick={leaveFlow}
+                      className="h-10 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-4 text-sm font-medium text-[#0A2540]"
+                    >
+                      Back to my space
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {err && (
+                <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{err}</span>
+                </div>
+              )}
+            </div>
           </section>
         ) : (
-        <>
-        <section className="account-summary" aria-label="Your wellbeing overview">
-          <div className="summary-stat"><span className="summary-label">TALKS COMPLETED</span><strong>8</strong><small>this month</small></div>
-          <div className="summary-stat"><span className="summary-label">TIME HELD</span><strong>3h 42m</strong><small>with listeners</small></div>
-          <div className="summary-stat"><span className="summary-label">YOUR LISTENER</span><strong>Willow</strong><small>available today</small></div>
-          <div className="summary-stat summary-status"><span className="summary-label">PRIVATE SPACE</span><strong><span className="status-dot" /> Protected</strong><small>only you can see this</small></div>
-        </section>
-        {view === 'home' && <>
-          <section className="portal-welcome">
-            <div><p className="eyebrow">THURSDAY · OCTOBER 15</p><h1>Good to see you, QuietPine.</h1><p>There is no right way to feel today. We can start exactly where you are.</p></div>
-            <div className="streak-card"><Sparkles /><strong>3 days</strong><span>of showing up for yourself</span></div>
-          </section>
+          <div className="space-y-6">
+            {/* Summary Strip */}
+            <section className="grid grid-cols-2 gap-4 sm:grid-cols-4 rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <div className="border-r border-[#E2E8F0] pr-3 last:border-0">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Alias Mode</span>
+                <strong className="mt-1 block text-base font-semibold text-[#0A2540]">{alias}</strong>
+                <span className="text-xs text-[#64748B]">Zero-PII session</span>
+              </div>
+              <div className="sm:border-r border-[#E2E8F0] pr-3">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Talk Hours</span>
+                <strong className="font-pro-mono mt-1 block text-base font-semibold text-[#0A2540]">7–11 PM IST</strong>
+                <span className="text-xs text-[#64748B]">Free 8–10 min support</span>
+              </div>
+              <div className="border-r border-[#E2E8F0] pr-3">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Auto-Purge</span>
+                <strong className="font-pro-mono mt-1 block text-base font-semibold text-[#0A2540]">48 hours</strong>
+                <span className="text-xs text-[#64748B]">Nothing saved unless you ask</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Privacy Status</span>
+                <strong className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[#059669]">
+                  <span className="size-2 rounded-full bg-[#059669]" /> Protected
+                </strong>
+                <span className="text-xs text-[#64748B]">No OTP or phone required</span>
+              </div>
+            </section>
 
-          <section className="portal-grid">
-            <article className="next-talk-card">
-              <div className="card-kicker"><span className="live-dot" /> LISTENERS ARE HERE</div>
-              <h2>How are you arriving today?</h2>
-              <p>Choose a quiet conversation with a trained listener. You can leave whenever you need.</p>
-              <div className="talk-options"><Button className="talk-now-button" onClick={talkNow}><MessageCircle data-icon="inline-start" /> Talk now</Button><button className="audio-option"><Headphones /> Audio</button><button className={`audio-option${lang === 'hi' ? ' lang-on' : ''}`} onClick={() => setLang('hi')}>हिंदी</button><button className={`audio-option${lang === 'en' ? ' lang-on' : ''}`} onClick={() => setLang('en')}>EN</button></div>
-              {err && <p className="seeker-error">{err}</p>}
-            </article>
-            <article className="checkin-card"><div className="card-icon"><Wind /></div><p className="eyebrow">A SMALL CHECK-IN</p><h2>What would feel supportive?</h2><p>Noticing is enough. You don&apos;t have to solve anything here.</p><div className="checkin-choices"><button>To be heard</button><button>To feel calmer</button><button>Not sure yet</button></div></article>
-          </section>
+            {view === 'home' && (
+              <>
+                <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+                  <article className="rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-7 shadow-[0_1px_3px_rgba(10,37,64,0.06)]">
+                    <p className="inline-flex items-center gap-1.5 font-pro-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+                      <span className="size-2 rounded-full bg-[#059669]" /> Supervised Listeners Available
+                    </p>
+                    <h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0A2540]">
+                      Someone is here to listen, privately.
+                    </h1>
+                    <p className="mt-2 text-sm leading-relaxed text-[#475569]">
+                      Start a free 8–10 minute text conversation with a trained listener. No signup, no real name, and you can leave anytime.
+                    </p>
 
-          <section className="portal-section"><div className="section-heading"><div><p className="eyebrow">FOR YOUR NEXT MOMENT</p><h2>Gentle resources</h2></div><button onClick={() => setView('resources')}>See all <ArrowRight /></button></div><div className="resource-grid">{resources.map((resource) => <article className={`resource-card ${resource.tone}`} key={resource.title}><div className="resource-play"><Play fill="currentColor" /></div><div><h3>{resource.title}</h3><p>{resource.meta}</p></div></article>)}</div></section>
-        </>}
+                    <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={talkNow}
+                        className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white hover:bg-[#0B3F43]"
+                      >
+                        <MessageCircle className="size-4" /> Talk now · Free
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLang('hi')}
+                        className={`h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
+                          lang === 'hi'
+                            ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0F5257]'
+                            : 'border-[#CBD5E1] bg-white text-[#475569]'
+                        }`}
+                      >
+                        हिंदी
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLang('en')}
+                        className={`h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
+                          lang === 'en'
+                            ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0F5257]'
+                            : 'border-[#CBD5E1] bg-white text-[#475569]'
+                        }`}
+                      >
+                        English
+                      </button>
+                      <span className="inline-flex items-center gap-1 text-xs text-[#64748B] ml-1">
+                        <Headphones className="size-3.5" /> Text / Audio ready
+                      </span>
+                    </div>
 
-        {view === 'sessions' && <section className="portal-page"><p className="eyebrow">YOUR JOURNEY</p><h1>Sessions</h1><p className="portal-intro">A private record of the moments you chose yourself.</p><div className="session-history"><div className="history-item"><div className="history-icon"><HeartHandshake /></div><div><strong>Talk with Willow</strong><span>Tuesday, October 13 · 24 minutes</span></div><Check /></div><div className="history-item"><div className="history-icon"><MessageCircle /></div><div><strong>Talk with River</strong><span>Sunday, October 11 · 18 minutes</span></div><Check /></div></div></section>}
+                    {err && (
+                      <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
+                        <AlertCircle className="size-4 shrink-0" />
+                        <span>{err}</span>
+                      </div>
+                    )}
+                  </article>
 
-        {view === 'resources' && <section className="portal-page"><p className="eyebrow">A LITTLE ROOM TO BREATHE</p><h1>Resources</h1><p className="portal-intro">Short, gentle things for the in-between moments.</p><div className="resource-list">{resources.concat([{ title: 'A note for the hard mornings', meta: 'Reflection · 5 min', tone: 'blue' }]).map((resource) => <article className={`resource-card ${resource.tone}`} key={resource.title}><div className="resource-play"><Play fill="currentColor" /></div><div><h3>{resource.title}</h3><p>{resource.meta}</p></div><ArrowRight /></article>)}</div></section>}
-        </>
+                  <article className="rounded-xl border border-[#E2E8F0] bg-white p-6 flex flex-col justify-between">
+                    <div>
+                      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-[#F0FDFA] text-[#0F5257]">
+                        <Wind className="size-4.5" />
+                      </div>
+                      <p className="mt-3 font-pro-mono text-[11px] font-medium uppercase tracking-wider text-[#64748B]">
+                        Quick Check-In
+                      </p>
+                      <h2 className="mt-1 text-lg font-semibold text-[#0A2540]">What would feel supportive?</h2>
+                      <p className="mt-1 text-xs text-[#475569]">Pick one or simply tap Talk now directly.</p>
+                    </div>
+                    <div className="mt-4 space-y-2">
+                      {['Just to be heard without advice', 'Help calming down right now', 'Not sure where to start'].map((choice) => (
+                        <button
+                          key={choice}
+                          type="button"
+                          onClick={() => setCheckinNote(choice)}
+                          className={`w-full rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition-all ${
+                            checkinNote === choice
+                              ? 'border-[#0F5257] bg-[#F0FDFA] text-[#0F5257]'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#CBD5E1]'
+                          }`}
+                        >
+                          {choice}
+                        </button>
+                      ))}
+                    </div>
+                  </article>
+                </div>
+
+                <section>
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-[#0A2540]">Gentle Grounding Resources</h2>
+                    <button
+                      type="button"
+                      onClick={() => setView('resources')}
+                      className="text-xs font-semibold text-[#0F5257] hover:underline"
+                    >
+                      View all →
+                    </button>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {resources.map((r) => (
+                      <article key={r.title} className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F0FDFA] text-[#0F5257]">
+                          <Play className="size-3.5" fill="currentColor" />
+                        </span>
+                        <div>
+                          <h3 className="text-xs font-semibold text-[#0A2540]">{r.title}</h3>
+                          <p className="mt-0.5 text-[11px] text-[#64748B]">{r.meta}</p>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )}
+
+            {view === 'sessions' && (
+              <section className="mx-auto max-w-2xl rounded-xl border border-[#E2E8F0] bg-white p-6">
+                <h1 className="text-xl font-semibold text-[#0A2540]">Recent Support Sessions</h1>
+                <p className="mt-1 text-sm text-[#475569]">Anonymous summaries stored only on your browser.</p>
+                <div className="mt-4 divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0]">
+                  <div className="flex items-center justify-between p-4">
+                    <div className="flex items-center gap-3">
+                      <HeartHandshake className="size-5 text-[#0F5257]" />
+                      <div>
+                        <strong className="block text-sm font-semibold text-[#0A2540]">Talk with Supervised Listener</strong>
+                        <span className="text-xs text-[#64748B]">Previous session · 8–10 min</span>
+                      </div>
+                    </div>
+                    <Check className="size-4 text-[#059669]" />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {view === 'resources' && (
+              <section className="mx-auto max-w-2xl rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-3">
+                <h1 className="text-xl font-semibold text-[#0A2540]">Grounding &amp; Self-Help Guides</h1>
+                <div className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0]">
+                  {resources.map((r) => (
+                    <div key={r.title} className="flex items-center justify-between p-4">
+                      <div className="flex items-center gap-3">
+                        <Sparkles className="size-4 text-[#0F5257]" />
+                        <div>
+                          <strong className="block text-sm font-medium text-[#0A2540]">{r.title}</strong>
+                          <span className="text-xs text-[#64748B]">{r.meta}</span>
+                        </div>
+                      </div>
+                      <ArrowRight className="size-4 text-[#64748B]" />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
-      </div>
+      </main>
 
-      <footer className="portal-footer"><span><LockKeyhole /> Your space is private by default</span><span><ShieldCheck /> No diagnosis. No pressure.</span><Link href="/">Need a different kind of help? <ArrowRight /></Link></footer>
-    </main>
+      <footer className="border-t border-[#E2E8F0] bg-white py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 text-xs text-[#64748B]">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <LockKeyhole className="size-3.5 text-[#059669]" /> Private by default · No diagnosis
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5 text-[#0F5257]" /> Crisis SOS: Tele-MANAS <strong className="font-pro-mono text-[#0A2540]">14416</strong>
+            </span>
+          </div>
+          <Link href="/" className="font-medium text-[#0F5257] hover:underline no-underline">
+            Listener Desk →
+          </Link>
+        </div>
+      </footer>
+    </div>
   )
 }

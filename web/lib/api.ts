@@ -114,7 +114,22 @@ export const api = {
       body: JSON.stringify(p.helped_vote === undefined ? {} : { helped_vote: p.helped_vote }),
     }),
   queue: () => req<QueueRes>('/coordinator/queue'),
+
+  // TODO: [BACKEND API - PHASE 2 PROFESSIONAL REGISTRATION & CREDENTIALING]
+  // See `web/lib/professional-registration-api.ts` for typed payloads, local
+  // simulation, and exact endpoint contracts to add on the Express backend:
+  //   - POST /api/v1/professionals/register/personal
+  //   - POST /api/v1/professionals/otp/send
+  //   - POST /api/v1/professionals/otp/verify
+  //   - POST /api/v1/professionals/verify-license-precheck
+  //   - POST /api/v1/professionals/documents/presign
+  //   - POST /api/v1/professionals/register/submit
 };
+
+export {
+  professionalRegistrationApi,
+  resolveStatutoryRequirement,
+} from './professional-registration-api';
 
 export function friendlyJoinError(err: { code?: string; body?: unknown; message: string }) {
   if (err.code === 'FREE_LIMIT') {

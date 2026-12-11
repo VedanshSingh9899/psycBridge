@@ -1,30 +1,46 @@
 'use client'
 
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Building2,
   Check,
-  ClipboardList,
+  CheckCircle2,
   FileCheck2,
-  Globe,
   GraduationCap,
   Home,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   Navigation,
   PenTool,
   Phone,
   ScanLine,
-  Sparkles,
+  ShieldCheck,
+  UploadCloud,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import OtpBoxes, { DEMO_OTP } from '@/components/professional-otp'
+import { proMono, proSans } from '@/lib/pro-fonts'
+import {
+  professionalRegistrationApi,
+  resolveStatutoryRequirement,
+  type DocKind,
+  type ProfessionalApplicationReceipt,
+  type ProfessionalRegistrationPayload,
+  type UploadedDocMeta,
+} from '@/lib/professional-registration-api'
 
-const STEPS = ['Personal details', 'Verify OTP', 'Professional details', 'Addresses', 'Documents']
+const STEPS = [
+  { title: 'Personal & Identity', sub: 'Legal name, DOB & contact' },
+  { title: 'Verify Contact', sub: 'Mobile OTP & optional email' },
+  { title: 'Credentials & Scope', sub: 'Council ID, degree & fees' },
+  { title: 'Practice & Addresses', sub: 'Clinic & private KYC address' },
+  { title: 'Documents & Review', sub: 'Uploads & compliance terms' },
+]
 
 const STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi (NCT)', 'Goa', 'Gujarat',
@@ -34,18 +50,39 @@ const STATES = [
   'Andaman & Nicobar Islands', 'Chandigarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Lakshadweep',
 ]
 
+const STATE_MEDICAL_COUNCILS = [
+  'Andhra Pradesh Medical Council',
+  'Assam Medical Council',
+  'Bihar Medical Council',
+  'Delhi Medical Council',
+  'Gujarat Medical Council',
+  'Haryana Medical Council',
+  'Karnataka Medical Council',
+  'Kerala State Medical Councils (TCMC)',
+  'Madhya Pradesh Medical Council',
+  'Maharashtra Medical Council',
+  'Odisha Council of Medical Registration',
+  'Punjab Medical Council',
+  'Rajasthan Medical Council',
+  'Tamil Nadu Medical Council',
+  'Telangana State Medical Council',
+  'Uttar Pradesh Medical Council',
+  'West Bengal Medical Council',
+  'National Medical Commission (NMC Central)',
+  'Other State Medical Council',
+]
+
 const CATEGORIES = [
   'Clinical Psychologist',
   'Counselling Psychologist',
-  'Psychiatrist (MD / DNB)',
+  'Psychiatrist (MD / DNB / DPM)',
+  'Rehabilitation Psychologist',
   'Child & Adolescent Psychologist',
   'Neuropsychologist',
-  'Rehabilitation Psychologist',
-  'Forensic Psychologist',
+  'Couple & Family Therapist',
   'Health / Behavioural Medicine Psychologist',
   'Organisational / Industrial Psychologist',
   'Educational / School Psychologist',
-  'Couple & Family Therapist',
   'Addiction / De-addiction Counsellor',
   'Art / Music / Dance-Movement Therapist',
   'Mental Health Social Worker',
@@ -55,12 +92,14 @@ const CATEGORIES = [
 
 const QUALIFICATIONS = [
   'M.Phil Clinical Psychology (RCI)',
-  'M.A. / M.Sc. Psychology',
-  'PG Diploma (Counselling / Clinical / Applied)',
-  'M.D. / DNB Psychiatry',
-  'Ph.D. / Psy.D.',
-  'B.A. / B.Sc. Psychology (fresher / intern)',
-  'MSW (Mental Health)',
+  'M.Clin.Psy / Psy.D. (RCI)',
+  'MBBS + M.D. / DNB / DPM Psychiatry',
+  'M.A. / M.Sc. Clinical or Counselling Psychology',
+  'M.A. / M.Sc. Applied Psychology',
+  'Ph.D. in Psychology',
+  'PG Diploma (Counselling / Guidance / Clinical)',
+  'MSW (Medical & Psychiatric Social Work)',
+  'B.A. / B.Sc. Psychology (Student / Supervised Intern)',
   'Other — specify below',
 ]
 
@@ -69,19 +108,75 @@ const LANGUAGES = [
   'Odia', 'Punjabi', 'Assamese', 'Maithili', 'Nepali', 'Konkani', 'Tulu', 'Kashmiri', 'Sindhi', 'Meitei',
 ]
 
-const GENDERS = ['Female', 'Male', 'Other', 'Prefer not to say']
+const FOCUS_AREAS = [
+  'Anxiety & Panic',
+  'Depression & Low Mood',
+  'Trauma & PTSD',
+  'Workplace Burnout',
+  'Relationships & Couples',
+  'OCD & Intrusive Thoughts',
+  'Academic & Exam Stress',
+  'Grief & Bereavement',
+  'LGBTQIA+ Affirmative Care',
+  'Sleep & Insomnia',
+  'Addiction & Recovery',
+  'Child & Adolescent Care',
+]
+
+const THERAPEUTIC_APPROACHES = [
+  'CBT',
+  'DBT',
+  'ACT',
+  'Trauma-Informed',
+  'REBT',
+  'Psychodynamic',
+  'Person-Centered',
+  'Mindfulness-Based',
+  'SFBT',
+  'Family Systems',
+]
+
+const GENDERS = ['Female', 'Male', 'Non-binary / Other', 'Prefer not to say']
+
 const MODALITIES = [
-  { key: 'online', label: 'Online (chat / audio)' },
-  { key: 'in_person', label: 'In-person' },
-  { key: 'both', label: 'Both' },
+  { key: 'online_chat_audio', label: 'Online (Chat / Audio)' },
+  { key: 'online_video', label: 'Online (Video)' },
+  { key: 'in_person', label: 'In-person Clinic' },
+  { key: 'hybrid', label: 'Hybrid (Both)' },
 ] as const
 
-const INPUT =
-  'h-11 w-full rounded-xl border border-input bg-input/40 px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/30'
-const LABEL = 'mb-1.5 block text-[11px] font-semibold text-muted-foreground'
+const PRACTICE_SETTINGS = [
+  { key: 'online_home', label: 'Online-only (Home / Remote)' },
+  { key: 'private_clinic', label: 'Private Clinic / Chamber' },
+  { key: 'hospital_opd', label: 'Hospital / Polyclinic OPD' },
+  { key: 'institution_ngo', label: 'University / NGO Center' },
+] as const
 
-type DocKind = 'degree' | 'license' | 'signature'
-type DocFile = { name: string; size: number; kind: DocKind } | null
+// Stripe Connect / Zocdoc / Cal.com crisp light input styling
+const INPUT =
+  'h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0A2540] outline-none transition-all placeholder:text-[#94A3B8] hover:border-[#94A3B8] focus:border-[#0F5257] focus:ring-3 focus:ring-[#0F5257]/12'
+const LABEL = 'mb-1.5 block text-[13px] font-medium text-[#1E293B]'
+
+function FieldLabel({
+  htmlFor,
+  children,
+  optional = false,
+}: {
+  htmlFor?: string
+  children: React.ReactNode
+  optional?: boolean
+}) {
+  return (
+    <label className={LABEL} htmlFor={htmlFor}>
+      {children}{' '}
+      {optional ? (
+        <span className="font-normal text-[#64748B]">(Optional)</span>
+      ) : (
+        <span className="text-[#DC2626]">*</span>
+      )}
+    </label>
+  )
+}
 
 function ageFromDob(v: string): number {
   const d = new Date(v)
@@ -96,43 +191,87 @@ function ageFromDob(v: string): number {
 export default function ProfessionalRegisterPage() {
   const [step, setStep] = useState(0)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
 
+  // Step 1
   const [name, setName] = useState('')
   const [dob, setDob] = useState('')
   const [gender, setGender] = useState('')
   const [stateName, setStateName] = useState('')
   const [city, setCity] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [publicAlias, setPublicAlias] = useState('')
+  const [linkedinUrl, setLinkedinUrl] = useState('')
   const [geoBusy, setGeoBusy] = useState(false)
   const [geoNote, setGeoNote] = useState('')
   const [geoChip, setGeoChip] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
 
+  // Step 2
   const [channel, setChannel] = useState<'phone' | 'email'>('phone')
   const [codeSent, setCodeSent] = useState(false)
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''))
   const [resendIn, setResendIn] = useState(0)
+  const [phoneVerified, setPhoneVerified] = useState(false)
+  const [emailVerified, setEmailVerified] = useState(false)
 
+  // Step 3
   const [isStudent, setIsStudent] = useState(false)
-  const [college, setCollege] = useState('')
-  const [gradYear, setGradYear] = useState('')
   const [category, setCategory] = useState('')
   const [otherCategory, setOtherCategory] = useState('')
   const [qualification, setQualification] = useState('')
   const [otherQualification, setOtherQualification] = useState('')
+  const [university, setUniversity] = useState('')
+  const [qualifyingYear, setQualifyingYear] = useState('')
+  const [degreeMode, setDegreeMode] = useState<'regular' | 'distance_or_part_time'>('regular')
   const [experience, setExperience] = useState('')
+
   const [licenseNo, setLicenseNo] = useState('')
+  const [stateMedicalCouncil, setStateMedicalCouncil] = useState('')
+  const [licenseYear, setLicenseYear] = useState('')
+  const [licenseValidUntil, setLicenseValidUntil] = useState('')
+  const [supervisorName, setSupervisorName] = useState('')
+  const [supervisorCredential, setSupervisorCredential] = useState('')
+  const [licensePrecheckNote, setLicensePrecheckNote] = useState('')
+
   const [languages, setLanguages] = useState<string[]>([])
+  const [focusAreas, setFocusAreas] = useState<string[]>([])
+  const [modality, setModality] = useState<'online_chat_audio' | 'online_video' | 'in_person' | 'hybrid'>('online_chat_audio')
   const [fee, setFee] = useState('')
-  const [modality, setModality] = useState<'online' | 'in_person' | 'both'>('online')
+
+  const [therapeuticApproaches, setTherapeuticApproaches] = useState<string[]>([])
+  const [optInTalkNow, setOptInTalkNow] = useState(true)
+  const [associationMembership, setAssociationMembership] = useState('')
+  const [hasIndemnity, setHasIndemnity] = useState(false)
+  const [indemnityPolicyNo, setIndemnityPolicyNo] = useState('')
   const [bio, setBio] = useState('')
 
-  const [sameAddress, setSameAddress] = useState(false)
-  const [profAddr, setProfAddr] = useState({ line1: '', line2: '', city: '', pincode: '' })
-  const [resAddr, setResAddr] = useState({ line1: '', line2: '', city: '', pincode: '' })
+  // Step 4
+  const [practiceSetting, setPracticeSetting] = useState<'online_home' | 'private_clinic' | 'hospital_opd' | 'institution_ngo'>('online_home')
+  const [sameAddress, setSameAddress] = useState(true)
+  const [clinicName, setClinicName] = useState('')
+  const [profAddr, setProfAddr] = useState({ line1: '', line2: '', city: '', state: '', pincode: '' })
+  const [resAddr, setResAddr] = useState({ line1: '', line2: '', city: '', state: '', pincode: '' })
+  const [payoutUpi, setPayoutUpi] = useState('')
 
-  const [docs, setDocs] = useState<Record<DocKind, DocFile>>({ degree: null, license: null, signature: null })
+  // Step 5
+  const [docs, setDocs] = useState<Record<DocKind, UploadedDocMeta | null>>({
+    govt_id: null,
+    degree: null,
+    license: null,
+    signature: null,
+    clinic_proof: null,
+    supporting_doc: null,
+  })
   const [docErr, setDocErr] = useState('')
+  const [consentGoodStanding, setConsentGoodStanding] = useState(false)
+  const [consentIndianLaws, setConsentIndianLaws] = useState(false)
+
+  // Step 6
+  const [receipt, setReceipt] = useState<ProfessionalApplicationReceipt | null>(null)
+
+  const statutory = resolveStatutoryRequirement(category, isStudent)
+  const hasInPersonComponent = modality === 'in_person' || modality === 'hybrid'
 
   useEffect(() => {
     if (resendIn <= 0) return
@@ -140,9 +279,72 @@ export default function ProfessionalRegisterPage() {
     return () => clearInterval(t)
   }, [resendIn])
 
+  useEffect(() => {
+    setResAddr((prev) => ({
+      ...prev,
+      city: prev.city || city,
+      state: prev.state || stateName,
+    }))
+    setProfAddr((prev) => ({
+      ...prev,
+      city: prev.city || city,
+      state: prev.state || stateName,
+    }))
+  }, [city, stateName])
+
+  function prefillSampleClinician() {
+    setName('Dr. Maya Sen')
+    setDob('1993-06-15')
+    setGender('Female')
+    setStateName('Karnataka')
+    setCity('Bengaluru')
+    setEmail('dr.maya.sen@nimhans-alumni.org')
+    setPhone('9876543210')
+    setPublicAlias('Dr. Maya (CalmWillow)')
+    setLinkedinUrl('https://linkedin.com/in/drmayasen-clinical')
+    setPhoneVerified(true)
+    setIsStudent(false)
+    setCategory('Clinical Psychologist')
+    setQualification('M.Phil Clinical Psychology (RCI)')
+    setUniversity('NIMHANS, Bengaluru')
+    setQualifyingYear('2021')
+    setDegreeMode('regular')
+    setExperience('5')
+    setLicenseNo('A58921')
+    setLicenseValidUntil('2028')
+    setLanguages(['English', 'Hindi', 'Kannada'])
+    setFocusAreas(['Anxiety & Panic', 'Depression & Low Mood', 'Workplace Burnout', 'Trauma & PTSD'])
+    setTherapeuticApproaches(['CBT', 'ACT', 'Trauma-Informed'])
+    setModality('hybrid')
+    setFee('1200')
+    setOptInTalkNow(true)
+    setAssociationMembership('IACP Member #4412')
+    setHasIndemnity(true)
+    setIndemnityPolicyNo('ICICI-MED-2026-8831')
+    setBio('RCI-licensed Clinical Psychologist specializing in anxiety, burnout, and trauma-informed CBT/ACT.')
+    setPracticeSetting('private_clinic')
+    setSameAddress(false)
+    setClinicName('MindSpace Clinical Chamber')
+    setProfAddr({ line1: '204, 12th Main, Indiranagar', line2: 'Near Metro Station', city: 'Bengaluru', state: 'Karnataka', pincode: '560038' })
+    setResAddr({ line1: '402, Green Glen Layout, Bellandur', line2: 'Outer Ring Road', city: 'Bengaluru', state: 'Karnataka', pincode: '560103' })
+    setPayoutUpi('drmayasen@okicici')
+    setDocs({
+      govt_id: { kind: 'govt_id', name: 'MayaSen_Masked_Aadhaar.pdf', size: 412000, mimeType: 'application/pdf' },
+      degree: { kind: 'degree', name: 'MayaSen_NIMHANS_MPhil.pdf', size: 845000, mimeType: 'application/pdf' },
+      license: { kind: 'license', name: 'MayaSen_RCI_CRR_A58921.pdf', size: 530000, mimeType: 'application/pdf' },
+      signature: { kind: 'signature', name: 'DrMaya_Signature.png', size: 128000, mimeType: 'image/png' },
+      clinic_proof: { kind: 'clinic_proof', name: 'MindSpace_Establishment_Cert.pdf', size: 610000, mimeType: 'application/pdf' },
+      supporting_doc: null,
+    })
+    setConsentGoodStanding(true)
+    setConsentIndianLaws(true)
+    setErr('')
+    setDocErr('')
+  }
+
   function detectLocation() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoNote('Location not supported on this device — type it instead (optional).')
+      setGeoNote('Geolocation unavailable — city above is enough.')
       return
     }
     setGeoBusy(true)
@@ -150,101 +352,209 @@ export default function ProfessionalRegisterPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGeoBusy(false)
-        setGeoChip(`Nearby: ${pos.coords.latitude.toFixed(3)}°, ${pos.coords.longitude.toFixed(3)}°`)
-        setGeoNote('Location detected. You can edit or clear it below — it is optional.')
+        setGeoChip(`${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`)
+        setGeoNote('Coordinates attached.')
       },
       () => {
         setGeoBusy(false)
-        setGeoNote('Could not fetch location. Type it instead — it is optional.')
+        setGeoNote('Permission denied — skipped.')
       },
       { enableHighAccuracy: false, timeout: 8000 },
     )
   }
 
-  function savePersonal() {
+  async function savePersonal() {
     if (name.trim().length < 3 || !/^[a-zA-Z][a-zA-Z\s.']*$/.test(name.trim())) {
-      setErr('Enter your full name (letters only, 3+ characters).')
-      return
+      return setErr('Enter your full legal name as printed on your degree (letters only, 3+ characters).')
     }
     const a = ageFromDob(dob)
     if (!dob || a < 18 || a > 85) {
-      setErr('Enter a valid date of birth — you must be 18 years or older.')
-      return
+      return setErr('Enter a valid date of birth — practitioners must be 18 years or older.')
     }
     if (!gender) return setErr('Select your gender.')
-    if (!stateName) return setErr('Select your state.')
-    if (city.trim().length < 2) return setErr('Enter your city / location.')
+    if (!stateName) return setErr('Select your State / UT.')
+    if (city.trim().length < 2) return setErr('Enter your city / base location.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr('Enter a valid email address.')
-    if (!/^[6-9]\d{9}$/.test(phone)) return setErr('Enter a valid 10-digit Indian mobile number.')
-    setErr('')
-    setStep(1)
-  }
-
-  function sendCode() {
-    setCodeSent(true)
-    setDigits(Array(6).fill(''))
-    setErr('')
-    setResendIn(30)
-  }
-
-  function verifyCode() {
-    const entered = digits.join('')
-    if (entered.length < 6) return setErr('Enter all 6 digits — one per box.')
-    if (entered !== DEMO_OTP.join('')) {
-      setDigits(Array(6).fill(''))
-      return setErr(`Wrong code. Demo code is ${DEMO_OTP.join('')}.`)
+    if (!/^[6-9]\d{9}$/.test(phone)) return setErr('Enter a valid 10-digit Indian mobile number starting with 6–9.')
+    if (linkedinUrl.trim() && !/^https?:\/\/.+/i.test(linkedinUrl.trim())) {
+      return setErr('Profile / LinkedIn URL must start with https:// (or leave blank).')
     }
+
+    setBusy(true)
     setErr('')
-    setStep(2)
-    setCodeSent(false)
-    setDigits(Array(6).fill(''))
+    try {
+      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+      // POST /api/v1/professionals/register/personal
+      await professionalRegistrationApi.checkAndSavePersonalStep({
+        fullName: name.trim(),
+        dob,
+        gender,
+        state: stateName,
+        city: city.trim(),
+        email: email.trim(),
+        phone,
+        publicAlias: publicAlias.trim() || undefined,
+        geoCoords: geoChip || undefined,
+        linkedinOrProfileUrl: linkedinUrl.trim() || undefined,
+      })
+      setStep(1)
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  function toggleLanguage(l: string) {
-    setLanguages((prev) => (prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l]))
+  async function sendCode() {
+    setBusy(true)
+    setErr('')
+    try {
+      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+      // POST /api/v1/professionals/otp/send
+      const target = channel === 'phone' ? `+91${phone}` : email.trim()
+      await professionalRegistrationApi.sendOtp({ channel, target })
+      setCodeSent(true)
+      setDigits(Array(6).fill(''))
+      setResendIn(30)
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verifyCode() {
+    const entered = digits.join('')
+    if (entered.length < 6) return setErr('Enter all 6 digits.')
+    setBusy(true)
+    setErr('')
+    try {
+      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+      // POST /api/v1/professionals/otp/verify
+      const target = channel === 'phone' ? `+91${phone}` : email.trim()
+      await professionalRegistrationApi.verifyOtp({
+        channel,
+        target,
+        code: entered,
+        expectedDemoCode: DEMO_OTP.join(''),
+      })
+      if (channel === 'phone') setPhoneVerified(true)
+      else setEmailVerified(true)
+      setCodeSent(false)
+      setDigits(Array(6).fill(''))
+    } catch (e) {
+      setDigits(Array(6).fill(''))
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runLicensePrecheck() {
+    if (!licenseNo.trim()) {
+      setLicensePrecheckNote('Enter a registration number first.')
+      return
+    }
+    setBusy(true)
+    try {
+      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+      // POST /api/v1/professionals/verify-license-precheck
+      const res = await professionalRegistrationApi.precheckCouncilLicense({
+        statutoryGroup: statutory.group,
+        licenseNo: licenseNo.trim(),
+        stateMedicalCouncil: stateMedicalCouncil || undefined,
+        fullName: name.trim(),
+      })
+      setLicensePrecheckNote(res.statusNote)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggleChip(list: string[], setList: (next: string[]) => void, value: string, cap?: number) {
+    if (list.includes(value)) {
+      setList(list.filter((x) => x !== value))
+    } else {
+      if (cap && list.length >= cap) return
+      setList([...list, value])
+    }
   }
 
   function saveDetails() {
-    if (!category) return setErr('Select the type of professional you are.')
-    if (category === 'Other — specify below' && otherCategory.trim().length < 3)
-      return setErr('Type your professional category under "Other".')
-    if (isStudent) {
-      if (college.trim().length < 3) return setErr('Enter your college / institute name.')
-      const y = parseInt(gradYear, 10)
-      if (!gradYear || isNaN(y) || y < 2024 || y > 2035) return setErr('Enter a valid expected completion year.')
+    if (!category) return setErr('Select your professional category.')
+    if (category === 'Other — specify below' && otherCategory.trim().length < 3) {
+      return setErr('Specify your professional category.')
     }
     if (!qualification) return setErr('Select your highest qualification.')
-    if (qualification === 'Other — specify below' && otherQualification.trim().length < 3)
-      return setErr('Type your qualification under "Other".')
+    if (qualification === 'Other — specify below' && otherQualification.trim().length < 3) {
+      return setErr('Specify your qualification.')
+    }
+    if (university.trim().length < 3) return setErr('Enter your awarding university / institute.')
+    const qYear = parseInt(qualifyingYear, 10)
+    const maxYear = isStudent ? 2035 : new Date().getFullYear()
+    if (!qualifyingYear || isNaN(qYear) || qYear < 1965 || qYear > maxYear) {
+      return setErr(isStudent ? 'Enter expected completion year (up to 2035).' : `Enter passing year (1965–${maxYear}).`)
+    }
     const yrs = parseInt(experience || '0', 10)
-    if (experience === '' || isNaN(yrs) || yrs < 0 || yrs > 60) return setErr('Years of practice must be between 0 and 60.')
-    if (!isStudent && yrs === 0) return setErr('Only students / interns can continue without experience years — tick the student toggle instead.')
-    if (licenseNo.trim() && licenseNo.trim().length < 4)
-      return setErr('Registration number looks too short — check it or leave it blank.')
-    if (languages.length < 1) return setErr('Select at least one language you can consult in.')
+    if (experience === '' || isNaN(yrs) || yrs < 0 || yrs > 60) {
+      return setErr('Years of clinical experience must be between 0 and 60.')
+    }
+
+    if (isStudent) {
+      if (supervisorName.trim().length < 3) return setErr('Students / interns must enter their clinical supervisor’s name.')
+      if (supervisorCredential.trim().length < 4) return setErr('Enter your supervisor’s RCI / NMC ID or title.')
+    } else if (statutory.group === 'NMC') {
+      if (licenseNo.trim().length < 4) return setErr('Psychiatrists must enter an active SMC / NMC registration number.')
+      if (!stateMedicalCouncil) return setErr('Select your registering State Medical Council.')
+      const regYr = parseInt(licenseYear, 10)
+      if (!licenseYear || isNaN(regYr) || regYr < 1965 || regYr > new Date().getFullYear()) {
+        return setErr('Enter a valid Medical Council registration year.')
+      }
+    } else if (statutory.group === 'RCI') {
+      if (licenseNo.trim().length < 4) return setErr('Clinical & Rehabilitation Psychologists must enter an RCI CRR number.')
+      const validYr = parseInt(licenseValidUntil, 10)
+      if (!licenseValidUntil || isNaN(validYr) || validYr < new Date().getFullYear() || validYr > 2040) {
+        return setErr('Enter a valid RCI renewal / valid-until year.')
+      }
+    } else if (licenseNo.trim() && licenseNo.trim().length < 4) {
+      return setErr('NCAHP / Council ID looks too short — check it or leave blank.')
+    }
+
+    if (languages.length < 1) return setErr('Select at least 1 consultation language.')
+    if (focusAreas.length < 1) return setErr('Select at least 1 primary clinical focus area.')
+
     const f = parseInt(fee, 10)
-    if (!fee || isNaN(f) || f < 0 || f > 20000) return setErr('Session fee must be between ₹0 and ₹20,000 (0 = pro-bono slot).')
+    if (fee === '' || isNaN(f) || f < 0 || f > 20000) {
+      return setErr('Session fee must be between ₹0 and ₹20,000.')
+    }
+
     setErr('')
     setStep(3)
   }
 
   function saveAddresses() {
     const validPin = (v: string) => /^[1-9]\d{5}$/.test(v)
-    const r = resAddr
-    if (r.line1.trim().length < 6) return setErr('Residential address line 1 looks too short.')
-    if (r.city.trim().length < 2) return setErr('Enter the city for your residential address.')
-    if (!validPin(r.pincode)) return setErr('Residential pincode must be 6 digits starting 1-9 (e.g. 560001).')
-    if (!sameAddress) {
-      const p = profAddr
-      if (p.line1.trim().length < 6) return setErr('Professional address line 1 looks too short.')
-      if (p.city.trim().length < 2) return setErr('Enter the city for your professional address.')
-      if (!validPin(p.pincode)) return setErr('Professional pincode must be 6 digits starting 1-9 (e.g. 560001).')
+    if (resAddr.line1.trim().length < 6) return setErr('Residential address line 1 is required (min 6 characters).')
+    if (resAddr.city.trim().length < 2) return setErr('Enter the city for your residential KYC address.')
+    if (!resAddr.state) return setErr('Select the state for your residential KYC address.')
+    if (!validPin(resAddr.pincode)) return setErr('Residential PIN code must be 6 digits.')
+
+    const requiresSeparateClinicAddr = (hasInPersonComponent || practiceSetting !== 'online_home') && !sameAddress
+    if (hasInPersonComponent && clinicName.trim().length < 3) {
+      return setErr('Enter your clinic / hospital name for in-person consultations.')
     }
+    if (requiresSeparateClinicAddr) {
+      if (profAddr.line1.trim().length < 6) return setErr('Clinic address line 1 is required.')
+      if (profAddr.city.trim().length < 2) return setErr('Enter your clinic city.')
+      if (!profAddr.state) return setErr('Select your clinic state.')
+      if (!validPin(profAddr.pincode)) return setErr('Clinic PIN code must be 6 digits.')
+    }
+
     setErr('')
     setStep(4)
   }
 
-  function pickDoc(kind: DocKind, file: File | null) {
+  async function pickDoc(kind: DocKind, file: File | null) {
     if (!file) {
       setDocs((prev) => ({ ...prev, [kind]: null }))
       setDocErr('')
@@ -252,36 +562,116 @@ export default function ProfessionalRegisterPage() {
     }
     const isImageOnly = kind === 'signature'
     if (isImageOnly && !['image/jpeg', 'image/png'].includes(file.type)) {
-      setDocErr('Signature must be a JPG or PNG image.')
-      return
+      return setDocErr('Digital signature must be JPG or PNG.')
     }
     if (!isImageOnly && !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
-      setDocErr('Document must be a PDF, JPG or PNG.')
-      return
+      return setDocErr('Documents must be PDF, JPG, or PNG.')
     }
     const cap = isImageOnly ? 2 * 1024 * 1024 : 5 * 1024 * 1024
     if (file.size > cap) {
-      setDocErr(isImageOnly ? 'Signature must be under 2 MB.' : 'Document must be under 5 MB.')
-      return
+      return setDocErr(isImageOnly ? 'Signature must be under 2 MB.' : 'Document must be under 5 MB.')
     }
     setDocErr('')
-    setDocs((prev) => ({ ...prev, [kind]: { name: file.name, size: file.size, kind } }))
+    // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+    // POST /api/v1/professionals/documents/presign
+    const uploaded = await professionalRegistrationApi.uploadDocument(kind, file)
+    setDocs((prev) => ({ ...prev, [kind]: uploaded }))
   }
 
-  function submitApplication() {
-    if (!docs.degree) return setDocErr('Upload your highest degree certificate to continue.')
-    if (!docs.signature) return setDocErr('Upload your signature image to continue.')
+  async function submitApplication() {
+    if (!docs.govt_id) return setDocErr('Upload your Government-issued Photo ID.')
+    if (!docs.degree) return setDocErr('Upload your highest qualifying degree certificate (or marksheet for interns).')
+    if (statutory.licenseRequired && !docs.license) {
+      return setDocErr(`Upload your ${statutory.group === 'NMC' ? 'SMC / NMC' : 'RCI CRR'} registration certificate.`)
+    }
+    if (!docs.signature) return setDocErr('Upload your digital signature image.')
+    if (!consentGoodStanding) return setDocErr('Please confirm the Good Standing declaration.')
+    if (!consentIndianLaws) return setDocErr('Please accept compliance with MHCA 2017, Telemedicine Guidelines & DPDP Act 2023.')
+
+    setBusy(true)
     setDocErr('')
     setErr('')
-    setStep(5)
+
+    const payload: ProfessionalRegistrationPayload = {
+      personal: {
+        fullName: name.trim(),
+        dob,
+        gender,
+        state: stateName,
+        city: city.trim(),
+        email: email.trim(),
+        phone,
+        publicAlias: publicAlias.trim() || undefined,
+        geoCoords: geoChip || undefined,
+        linkedinOrProfileUrl: linkedinUrl.trim() || undefined,
+      },
+      verification: { phoneVerified, emailVerified },
+      practice: {
+        isStudent,
+        category,
+        otherCategory: category === 'Other — specify below' ? otherCategory.trim() : undefined,
+        qualification,
+        otherQualification: qualification === 'Other — specify below' ? otherQualification.trim() : undefined,
+        university: university.trim(),
+        qualifyingYear,
+        degreeMode,
+        experienceYears: parseInt(experience || '0', 10),
+        statutoryGroup: statutory.group,
+        licenseNo: licenseNo.trim() || undefined,
+        stateMedicalCouncil: statutory.group === 'NMC' ? stateMedicalCouncil : undefined,
+        licenseYear: statutory.group === 'NMC' ? licenseYear : undefined,
+        licenseValidUntil: statutory.group === 'RCI' ? licenseValidUntil : undefined,
+        supervisorName: isStudent ? supervisorName.trim() : undefined,
+        supervisorCredential: isStudent ? supervisorCredential.trim() : undefined,
+        languages,
+        focusAreas,
+        modality,
+        sessionFeeInr: parseInt(fee || '0', 10),
+        therapeuticApproaches,
+        optInTalkNowFreeQueue: optInTalkNow,
+        associationMembership: associationMembership.trim() || undefined,
+        hasIndemnityInsurance: hasIndemnity,
+        indemnityPolicyNo: hasIndemnity ? indemnityPolicyNo.trim() || undefined : undefined,
+        shortBio: bio.trim() || undefined,
+      },
+      addresses: {
+        practiceSetting,
+        sameAsResidential: sameAddress,
+        residentialAddress: resAddr,
+        clinicName: clinicName.trim() || undefined,
+        practiceAddress: sameAddress ? resAddr : profAddr,
+        payoutUpiOrBankNote: payoutUpi.trim() || undefined,
+      },
+      compliance: {
+        documents: docs,
+        acceptedGoodStandingNoSanctions: consentGoodStanding,
+        acceptedIndianTelehealthAndDpdp: consentIndianLaws,
+      },
+    }
+
+    try {
+      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
+      // POST /api/v1/professionals/register/submit
+      const res = await professionalRegistrationApi.submitApplication(payload)
+      setReceipt(res)
+      setStep(5)
+    } catch (e) {
+      setDocErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   function continueStep() {
     setDocErr('')
-    if (step === 0) savePersonal()
-    else if (step === 2) saveDetails()
+    if (step === 0) void savePersonal()
+    else if (step === 1) {
+      if (!phoneVerified) return setErr('Verify your mobile number via 6-digit OTP to continue.')
+      setErr('')
+      setStep(2)
+    } else if (step === 2) saveDetails()
     else if (step === 3) saveAddresses()
-    else submitApplication()
+    else void submitApplication()
   }
 
   function back() {
@@ -293,577 +683,1462 @@ export default function ProfessionalRegisterPage() {
   const contact = channel === 'phone' ? `+91 ${phone}` : email
   const dobMax = new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().slice(0, 10)
 
-  if (step === 5) {
+  const footerAction =
+    step === 0
+      ? 'Save & continue'
+      : step === 1
+        ? 'Continue to credentials'
+        : step === 2
+          ? 'Continue to addresses'
+          : step === 3
+            ? 'Continue to documents'
+            : 'Submit for verification'
+
+  // ==========================================================================
+  // STEP 6: SUBMITTED RECEIPT (Stripe / Zocdoc clean light verification summary)
+  // ==========================================================================
+  if (step === 5 && receipt) {
     return (
-      <main className="mx-auto min-h-screen w-full bg-background text-foreground">
-        <div className="mx-auto grid min-h-screen max-w-lg content-center px-5 py-10 text-center">
-          <div>
-            <span className="mx-auto grid size-16 place-items-center rounded-full bg-gradient-to-br from-[#a394ff] to-[#7468df] text-white shadow-lg shadow-[#8c7cf3]/30">
-              <Check className="size-8" />
-            </span>
-            <p className="eyebrow mt-5">APPLICATION RECEIVED</p>
-            <h1 className="text-3xl font-bold tracking-tight">We will notify you shortly</h1>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Thanks, {name.split(' ')[0]}! Our team is reviewing your details and documents. You&apos;ll hear from us on{' '}
-              <strong className="text-foreground">+91 {phone}</strong> and <strong className="text-foreground">{email}</strong> within 24–48 hours.
-            </p>
-            <div className="mt-7 rounded-2xl border border-border bg-card p-5 text-left">
-              <p className="mb-3 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">WHAT HAPPENS NEXT</p>
-              {[
-                { icon: <FileCheck2 className="size-4" />, title: 'Document verification', sub: 'Degree, licence and signature checks' },
-                { icon: <ClipboardList className="size-4" />, title: 'Onboarding call (15 min)', sub: "Set up fees, slots and supervision if you're an intern" },
-                { icon: <Sparkles className="size-4" />, title: 'Go live in the network', sub: 'Seekers start seeing your verified profile' },
-              ].map((r) => (
-                <div key={r.title} className="flex items-center gap-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#29243d] text-[#a89cff]">{r.icon}</span>
-                  <span className="min-w-0">
-                    <strong className="block text-xs">{r.title}</strong>
-                    <small className="text-[10px] text-muted-foreground">{r.sub}</small>
+      <div className={`${proSans.className} min-h-screen bg-[#F6F8FA] text-[#0A2540]`}>
+        <header className="border-b border-[#E2E8F0] bg-white">
+          <div className="mx-auto flex h-15 max-w-5xl items-center justify-between px-4 sm:px-6">
+            <Link href="/" className="flex items-center gap-2.5 text-[#0A2540] no-underline">
+              <span className="grid size-8 place-items-center rounded-lg bg-[#0F5257] text-xs font-bold text-white">
+                PB
+              </span>
+              <span className="text-sm font-semibold tracking-tight">psycBridge · Practitioner Portal</span>
+            </Link>
+            <Link href="/professional/login" className="text-xs font-medium text-[#0F5257] hover:underline">
+              Sign in →
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-2xl px-4 py-10">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-[0_1px_3px_rgba(10,37,64,0.06)]">
+            <div className="flex items-start gap-4 border-b border-[#E2E8F0] pb-6">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#ECFDF5] text-[#059669]">
+                <CheckCircle2 className="size-6" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#059669]">
+                  Application received · Provisional access active
+                </p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0A2540]">
+                  Thank you, {name.split(' ')[0]}
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
+                  Your credentials are queued for Primary Source Verification ({receipt.statutoryLookupQueue}). We will notify{' '}
+                  <span className="font-medium text-[#0A2540]">+91 {phone}</span> and{' '}
+                  <span className="font-medium text-[#0A2540]">{email}</span> within {receipt.estimatedSlaHours}.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  <span className={`${proMono.className} rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[#0A2540]`}>
+                    App ID: <strong>{receipt.applicationId}</strong>
+                  </span>
+                  <span className={`${proMono.className} rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-1 text-[#047857]`}>
+                    Workspace ID: <strong>{receipt.provisionalWorkspaceId}</strong>
                   </span>
                 </div>
-              ))}
+              </div>
             </div>
-            <div className="mt-6 flex flex-col gap-2">
-              <Link href="/professional/login" style={{ textDecoration: 'none' }}>
-                <Button className="h-11 w-full rounded-xl text-sm">Go to sign-in</Button>
-              </Link>
-              <Link href="/" style={{ textDecoration: 'none' }}>
-                <Button variant="outline" className="h-11 w-full rounded-xl text-sm">Back to home</Button>
-              </Link>
+
+            <div className="mt-6">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                Verification checklist
+              </h2>
+              <div className="mt-3 divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                {[
+                  {
+                    title:
+                      statutory.group === 'NMC'
+                        ? `NMC / ${stateMedicalCouncil || 'State Medical Council'} IMR verification`
+                        : statutory.group === 'RCI'
+                          ? `RCI Central Rehabilitation Register (CRR #${licenseNo}) check`
+                          : isStudent
+                            ? `University & Supervisor (${supervisorName}) check`
+                            : 'University degree & NCAHP / Allied registry check',
+                    sub: 'Matching Govt Photo ID, degree scan, signature & standing',
+                    tag: 'In Queue',
+                  },
+                  {
+                    title: '15-min Clinical Onboarding & Safety Call',
+                    sub: 'MHCA 2017 crisis protocol & Talk Now guidelines',
+                    tag: 'Pending',
+                  },
+                  {
+                    title: 'Live Directory Listing & Client Routing',
+                    sub: 'Verified badge + exact qualification displayed to seekers',
+                    tag: 'Pending',
+                  },
+                ].map((item) => (
+                  <div key={item.title} className="flex items-center justify-between gap-4 px-4 py-3">
+                    <div>
+                      <p className="text-sm font-medium text-[#0A2540]">{item.title}</p>
+                      <p className="text-xs text-[#64748B]">{item.sub}</p>
+                    </div>
+                    <span className="shrink-0 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#475569]">
+                      {item.tag}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/60 p-4">
+                <p className="text-xs font-semibold text-[#065F46]">Unlocked now (Setup Mode)</p>
+                <ul className="mt-2 space-y-1.5 text-xs text-[#047857]">
+                  <li>✓ Practitioner dashboard &amp; profile bio</li>
+                  <li>✓ Working hours &amp; fee configuration</li>
+                  <li>✓ Audio / video pre-flight check</li>
+                  <li>✓ Sandbox SOAP note templates</li>
+                </ul>
+              </div>
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-xs font-semibold text-[#334155]">Locked until audit clears</p>
+                <ul className="mt-2 space-y-1.5 text-xs text-[#64748B]">
+                  <li>• Accepting live paying / Talk Now clients</li>
+                  <li>• Public verified directory profile</li>
+                  <li>• Circle referral handoffs (up to 3 hops)</li>
+                  <li>• Bank / UPI payouts &amp; settlements</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-5">
+              <button
+                type="button"
+                onClick={() => setStep(0)}
+                className="text-xs font-medium text-[#475569] hover:text-[#0A2540] underline"
+              >
+                Review submitted details
+              </button>
+              <div className="flex flex-wrap gap-2.5">
+                <Link href="/professional/login">
+                  <button
+                    type="button"
+                    className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0A2540] hover:bg-[#F8FAFC]"
+                  >
+                    Practitioner Sign-In
+                  </button>
+                </Link>
+                <Link href="/professional/dashboard">
+                  <button
+                    type="button"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0F5257] px-4 text-sm font-medium text-white hover:bg-[#0B3F43]"
+                  >
+                    Open Workspace <ArrowRight className="size-4" />
+                  </button>
+                </Link>
+              </div>
             </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     )
   }
 
-  const footerAction =
-    step === 0 ? 'Continue' : step === 2 || step === 3 ? 'Continue' : 'Submit application'
-
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-2xl flex-col px-5 py-8">
-        <Link href="/" className="mb-6 flex items-center gap-2.5" style={{ textDecoration: 'none' }}>
-          <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#a394ff] to-[#7468df] text-sm font-extrabold tracking-tight text-white">pb</span>
-          <span className="block text-sm font-bold">
-            PB Wellness
-            <small className="mt-0.5 block text-[10px] font-normal text-muted-foreground">Join as a practitioner</small>
-          </span>
-        </Link>
+    <div className={`${proSans.className} min-h-screen bg-[#F6F8FA] text-[#0A2540]`}>
+      {/* Clean Top Bar */}
+      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto flex h-15 max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5 text-[#0A2540] no-underline">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#0F5257] text-xs font-bold text-white">
+              PB
+            </span>
+            <span>
+              <strong className="block text-sm font-semibold leading-tight">psycBridge</strong>
+              <span className="block text-[11px] text-[#64748B]">Practitioner Registration</span>
+            </span>
+          </Link>
 
-        <ol className="mb-7 flex items-center gap-1.5" aria-label="Progress">
-          {STEPS.map((s, i) => (
-            <li key={s} className="flex flex-1 items-center gap-1.5" title={s}>
-              <span
-                className={`grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-bold transition-colors ${
-                  i < step ? 'bg-[#253f36] text-[#6ad39f]' : i === step ? 'bg-primary text-primary-foreground' : 'bg-input text-muted-foreground'
-                }`}
-              >
-                {i < step ? <Check className="size-3" /> : i + 1}
-              </span>
-              {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded-full ${i < step ? 'bg-[#3f5a4f]' : 'bg-input'}`} />}
-            </li>
-          ))}
-        </ol>
+          <div className="flex items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={prefillSampleClinician}
+              className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#0F5257] hover:bg-[#F1F5F9]"
+            >
+              Prefill Demo
+            </button>
+            <Link
+              href="/professional/field-guide"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-block text-[11px] text-[#64748B] hover:text-[#0A2540] hover:underline no-underline"
+            >
+              Required vs Optional ↗
+            </Link>
+            <Link
+              href="/professional/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-block text-[11px] text-[#64748B] hover:text-[#0A2540] hover:underline no-underline"
+            >
+              Terms ↗
+            </Link>
+            <Link
+              href="/professional/login"
+              className="font-semibold text-[#0F5257] hover:underline no-underline"
+            >
+              Sign in
+            </Link>
+          </div>
+        </div>
+      </header>
 
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-2xl shadow-black/20">
-          {step === 0 && (
-            <>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">STEP 1 OF 5</p>
-              <h1 className="text-2xl font-bold tracking-tight">Personal details</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Like filling a chamber&apos;s intake card — takes under 2 minutes.</p>
-            </>
-          )}
-
-          {step === 0 && (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className={LABEL} htmlFor="pf-name">Full name *</label>
-                <input id="pf-name" className={INPUT} placeholder="As printed on your degree" value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-dob">Date of birth *</label>
-                <input id="pf-dob" type="date" className={INPUT} max={dobMax} value={dob} onChange={(e) => setDob(e.target.value)} />
-                {dob && ageFromDob(dob) >= 0 && <p className="mt-1 text-[10px] text-muted-foreground">Age: {ageFromDob(dob)} years</p>}
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-gender">Gender *</label>
-                <select id="pf-gender" className={INPUT} value={gender} onChange={(e) => setGender(e.target.value)}>
-                  <option value="">Select</option>
-                  {GENDERS.map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-state">State *</label>
-                <select id="pf-state" className={INPUT} value={stateName} onChange={(e) => setStateName(e.target.value)}>
-                  <option value="">Select state</option>
-                  {STATES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-city">City / Location</label>
-                <input id="pf-city" className={INPUT} placeholder="e.g. Indore, Ward 12" value={city} onChange={(e) => setCity(e.target.value)} />
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        {/* Horizontal Steps on Top */}
+        <nav aria-label="Registration steps" className="mb-6 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 shadow-[0_1px_2px_rgba(10,37,64,0.04)]">
+          <ol className="flex items-center justify-between gap-2">
+            {STEPS.map((s, i) => {
+              const done = i < step
+              const active = i === step
+              return (
+                <li key={s.title} className="flex flex-1 items-center gap-2 last:flex-none">
                   <button
                     type="button"
-                    onClick={detectLocation}
-                    className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[10px] text-muted-foreground hover:border-ring hover:text-foreground"
+                    disabled={i > step}
+                    onClick={() => {
+                      if (i < step) {
+                        setErr('')
+                        setDocErr('')
+                        setStep(i)
+                      }
+                    }}
+                    className={`flex items-center gap-2 text-left transition-opacity ${
+                      i > step ? 'opacity-50 cursor-default' : 'cursor-pointer'
+                    }`}
                   >
-                    {geoBusy ? <Loader2 className="size-3 animate-spin" /> : <Navigation className="size-3" />}
-                    {geoBusy ? 'Detecting…' : 'Use my location'}
-                  </button>
-                  {geoChip && (
-                    <span className="flex items-center gap-1 rounded-lg bg-[#232b3f] px-2 py-1 text-[10px] text-[#7db7e9]">
-                      <MapPin className="size-3" /> {geoChip}
+                    <span
+                      className={`grid size-6.5 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors ${
+                        done
+                          ? 'border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]'
+                          : active
+                            ? 'bg-[#0F5257] text-white'
+                            : 'bg-[#E2E8F0] text-[#475569]'
+                      }`}
+                    >
+                      {done ? <Check className="size-3.5" /> : i + 1}
                     </span>
+                    <span className="hidden md:block whitespace-nowrap">
+                      <span className={`block text-xs font-semibold ${active ? 'text-[#0A2540]' : done ? 'text-[#059669]' : 'text-[#64748B]'}`}>
+                        {s.title}
+                      </span>
+                    </span>
+                  </button>
+                  {i < STEPS.length - 1 && (
+                    <span className={`h-px flex-1 ${done ? 'bg-[#6EE7B7]' : 'bg-[#E2E8F0]'}`} />
                   )}
-                </div>
-                {geoNote && <p className="mt-1 text-[10px] text-muted-foreground">{geoNote}</p>}
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-email">Email *</label>
-                <input id="pf-email" type="email" className={INPUT} placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="pf-phone">Mobile number *</label>
-                <div className="flex items-center gap-2 rounded-xl border border-input bg-input/40 px-3 focus-within:border-ring">
-                  <Phone className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="text-sm text-muted-foreground">+91</span>
-                  <input
-                    id="pf-phone"
-                    inputMode="numeric"
-                    maxLength={10}
-                    className="h-11 w-full min-w-0 bg-transparent text-sm tracking-wide outline-none"
-                    placeholder="98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  />
-                </div>
-              </div>
-              <p className="text-[10px] leading-relaxed text-muted-foreground sm:col-span-2">
-                Used only for verification and your practice profile. Seekers only ever see your alias and public profile — not your number, address or documents.
-              </p>
-            </div>
-          )}
+                </li>
+              )
+            })}
+          </ol>
+          <div className="mt-2 flex items-center justify-between text-[11px] text-[#64748B] md:hidden">
+            <span className="font-medium text-[#0A2540]">
+              Step {step + 1} of {STEPS.length}: {STEPS[step].title}
+            </span>
+            <span>{STEPS[step].sub}</span>
+          </div>
+        </nav>
 
-          {step === 1 && (
-            <>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">STEP 2 OF 5</p>
-              <h1 className="text-2xl font-bold tracking-tight">Confirm it&apos;s really you</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Choose how you want the 6-digit verification code.</p>
-
-              <div className="mt-5 grid grid-cols-2 gap-2" role="tablist" aria-label="Verification channel">
-                <button
-                  type="button"
-                  disabled={codeSent}
-                  onClick={() => { setChannel('phone'); setCodeSent(false); setDigits(Array(6).fill('')) }}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-left text-xs transition-colors disabled:cursor-not-allowed ${
-                    channel === 'phone' ? 'border-primary bg-accent text-accent-foreground' : 'border-border text-muted-foreground hover:border-ring'
-                  }`}
-                >
-                  <Phone className="size-4 shrink-0" />
-                  <span className="min-w-0">
-                    <strong className="block text-[11px] text-foreground">Mobile</strong>
-                    <span className="block truncate">+91 {phone.slice(0, 2)}•••••{phone.slice(-2)}</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={codeSent}
-                  onClick={() => { setChannel('email'); setCodeSent(false); setDigits(Array(6).fill('')) }}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-left text-xs transition-colors disabled:cursor-not-allowed ${
-                    channel === 'email' ? 'border-primary bg-accent text-accent-foreground' : 'border-border text-muted-foreground hover:border-ring'
-                  }`}
-                >
-                  <Mail className="size-4 shrink-0" />
-                  <span className="min-w-0">
-                    <strong className="block text-[11px] text-foreground">Email</strong>
-                    <span className="block truncate">{email.replace(/^(.{3}).+(@.*)$/, '$1•••$2')}</span>
-                  </span>
-                </button>
-              </div>
-
-              {!codeSent ? (
+        {/* Main Centered Form Card */}
+        <main className="rounded-xl border border-[#E2E8F0] bg-white shadow-[0_1px_3px_rgba(10,37,64,0.06)]">
+            <div className="p-6 sm:p-8">
+              {/* ============================================================
+                  STEP 1: PERSONAL & IDENTITY
+                 ============================================================ */}
+              {step === 0 && (
                 <>
-                  <p className="mt-4 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-[11px] text-muted-foreground">
-                    We&apos;ll send a one-time code to <strong className="text-foreground">{contact}</strong> so no one else can register with your number or inbox.
-                  </p>
-                  <Button className="mt-4 h-11 w-full rounded-xl text-sm" onClick={sendCode}>
-                    Send code <ArrowRight data-icon="inline-end" />
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="mt-4 text-[11px] text-muted-foreground">
-                    6-digit code sent to <strong className="text-foreground">{contact}</strong> (demo code:{' '}
-                    <strong className="text-foreground">{DEMO_OTP.join('')}</strong>). One digit per box.
-                  </p>
-                  <div className="mt-3">
-                    <OtpBoxes digits={digits} setDigits={setDigits} invalid={!!err && digits.join('').length === 6} />
+                  <div className="border-b border-[#E2E8F0] pb-4">
+                    <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 1 OF 5</p>
+                    <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
+                      Personal &amp; identity details
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Use your legal details as printed on your degree or council certificate. Seekers never see your private KYC data.
+                    </p>
                   </div>
-                  {err && <p className="seeker-error">{err}</p>}
-                  <Button className="mt-5 h-11 w-full rounded-xl text-sm" onClick={verifyCode} disabled={digits.join('').length < 6}>
-                    Verify <ArrowRight data-icon="inline-end" />
-                  </Button>
-                  <div className="mt-4 flex items-center justify-between text-[11px]">
+
+                  <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <FieldLabel htmlFor="pf-name">Full legal name</FieldLabel>
+                      <input
+                        id="pf-name"
+                        className={INPUT}
+                        placeholder="e.g. Dr. Maya Sen"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                      />
+                      <p className="mt-1 text-xs text-[#64748B]">Matched during NMC / RCI / University verification.</p>
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-dob">Date of birth</FieldLabel>
+                      <input
+                        id="pf-dob"
+                        type="date"
+                        className={`${INPUT} ${proMono.className}`}
+                        max={dobMax}
+                        value={dob}
+                        onChange={(e) => setDob(e.target.value)}
+                      />
+                      {dob && ageFromDob(dob) >= 0 && (
+                        <p className="mt-1 text-xs text-[#64748B]">Age: {ageFromDob(dob)} years</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-gender">Gender</FieldLabel>
+                      <select id="pf-gender" className={INPUT} value={gender} onChange={(e) => setGender(e.target.value)}>
+                        <option value="">Select gender</option>
+                        {GENDERS.map((g) => (
+                          <option key={g}>{g}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-state">State / Union Territory</FieldLabel>
+                      <select id="pf-state" className={INPUT} value={stateName} onChange={(e) => setStateName(e.target.value)}>
+                        <option value="">Select state</option>
+                        {STATES.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-city">City / Base location</FieldLabel>
+                      <input
+                        id="pf-city"
+                        className={INPUT}
+                        placeholder="e.g. Bengaluru, Pune"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-email">Work / primary email</FieldLabel>
+                      <input
+                        id="pf-email"
+                        type="email"
+                        className={INPUT}
+                        placeholder="name@clinic.org"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <FieldLabel htmlFor="pf-phone">Mobile number</FieldLabel>
+                      <div className="flex h-11 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 focus-within:border-[#0F5257] focus-within:ring-3 focus-within:ring-[#0F5257]/12">
+                        <span className={`${proMono.className} text-sm font-medium text-[#64748B]`}>+91</span>
+                        <span className="h-5 w-px bg-[#E2E8F0]" />
+                        <input
+                          id="pf-phone"
+                          inputMode="numeric"
+                          maxLength={10}
+                          className={`${proMono.className} h-full w-full bg-transparent text-sm text-[#0A2540] outline-none placeholder:text-[#94A3B8]`}
+                          placeholder="9876543210"
+                          value={phone}
+                          onChange={(e) => {
+                            setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                            setPhoneVerified(false)
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                        Optional Profile Details
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <FieldLabel htmlFor="pf-alias" optional>
+                            Public display alias
+                          </FieldLabel>
+                          <input
+                            id="pf-alias"
+                            className={INPUT}
+                            placeholder="e.g. Dr. Maya or CalmWillow"
+                            value={publicAlias}
+                            onChange={(e) => setPublicAlias(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor="pf-linkedin" optional>
+                            LinkedIn / clinic URL
+                          </FieldLabel>
+                          <input
+                            id="pf-linkedin"
+                            className={INPUT}
+                            placeholder="https://linkedin.com/in/..."
+                            value={linkedinUrl}
+                            onChange={(e) => setLinkedinUrl(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={detectLocation}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F1F5F9]"
+                        >
+                          {geoBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Navigation className="size-3.5" />}
+                          {geoBusy ? 'Detecting…' : 'Attach GPS location (Optional)'}
+                        </button>
+                        {geoChip && (
+                          <span className={`${proMono.className} inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-xs text-[#0F5257]`}>
+                            <MapPin className="size-3" /> {geoChip}
+                          </span>
+                        )}
+                        {geoNote && <span className="text-xs text-[#64748B]">{geoNote}</span>}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ============================================================
+                  STEP 2: VERIFY CONTACT (MOBILE REQUIRED, EMAIL OPTIONAL)
+                 ============================================================ */}
+              {step === 1 && (
+                <>
+                  <div className="border-b border-[#E2E8F0] pb-4">
+                    <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 2 OF 5</p>
+                    <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
+                      Verify your contact
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Mobile OTP is required for practitioner account security. Email OTP is optional during signup.
+                    </p>
+                  </div>
+
+                  <div className="mt-6 grid gap-3 sm:grid-cols-2" role="tablist" aria-label="Verification channel">
                     <button
                       type="button"
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => { setCodeSent(false); setDigits(Array(6).fill('')); setErr('') }}
+                      disabled={codeSent}
+                      onClick={() => {
+                        setChannel('phone')
+                        setCodeSent(false)
+                        setDigits(Array(6).fill(''))
+                        setErr('')
+                      }}
+                      className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 text-left transition-all disabled:cursor-not-allowed ${
+                        channel === 'phone'
+                          ? 'border-2 border-[#0F5257] bg-[#F0FDFA]'
+                          : 'border-[#E2E8F0] bg-white hover:border-[#94A3B8]'
+                      }`}
                     >
-                      ← change channel
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Phone className="size-4 shrink-0 text-[#0F5257]" />
+                        <span className="min-w-0">
+                          <strong className="block text-sm font-semibold text-[#0A2540]">Mobile (+91 {phone})</strong>
+                          <span className="block text-xs text-[#64748B]">Required</span>
+                        </span>
+                      </span>
+                      {phoneVerified && (
+                        <span className="rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
+                          Verified
+                        </span>
+                      )}
                     </button>
-                    {resendIn > 0 ? (
-                      <span className="text-muted-foreground">Resend in {resendIn}s</span>
-                    ) : (
-                      <button type="button" className="font-semibold text-primary" onClick={sendCode}>Resend code</button>
+
+                    <button
+                      type="button"
+                      disabled={codeSent}
+                      onClick={() => {
+                        setChannel('email')
+                        setCodeSent(false)
+                        setDigits(Array(6).fill(''))
+                        setErr('')
+                      }}
+                      className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 text-left transition-all disabled:cursor-not-allowed ${
+                        channel === 'email'
+                          ? 'border-2 border-[#0F5257] bg-[#F0FDFA]'
+                          : 'border-[#E2E8F0] bg-white hover:border-[#94A3B8]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Mail className="size-4 shrink-0 text-[#475569]" />
+                        <span className="min-w-0">
+                          <strong className="block truncate text-sm font-semibold text-[#0A2540]">{email}</strong>
+                          <span className="block text-xs text-[#64748B]">Optional</span>
+                        </span>
+                      </span>
+                      {emailVerified && (
+                        <span className="rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
+                          Verified
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {(channel === 'phone' && phoneVerified) || (channel === 'email' && emailVerified) ? (
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm text-[#047857]">
+                      <span className="flex items-center gap-2 font-medium">
+                        <CheckCircle2 className="size-4" />
+                        {channel === 'phone' ? `+91 ${phone}` : email} verified.
+                      </span>
+                      {channel === 'phone' && !emailVerified && (
+                        <button
+                          type="button"
+                          onClick={() => setChannel('email')}
+                          className="text-xs font-semibold text-[#0A2540] underline"
+                        >
+                          Also verify email (Optional) →
+                        </button>
+                      )}
+                    </div>
+                  ) : !codeSent ? (
+                    <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-5">
+                      <p className="text-sm text-[#334155]">
+                        We will send a 6-digit verification code to <strong className="text-[#0A2540]">{contact}</strong>.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={sendCode}
+                        disabled={busy}
+                        className="mt-4 inline-flex h-10.5 items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white hover:bg-[#0B3F43] disabled:opacity-50"
+                      >
+                        {busy ? 'Sending…' : `Send 6-digit OTP`} <ArrowRight className="size-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-5">
+                      <p className="text-sm text-[#334155]">
+                        Enter the 6-digit code sent to <strong className="text-[#0A2540]">{contact}</strong>{' '}
+                        <span className="text-xs text-[#64748B]">
+                          (demo: <code className={`${proMono.className} font-semibold text-[#0A2540]`}>{DEMO_OTP.join('')}</code>)
+                        </span>
+                      </p>
+                      <div className="mt-4">
+                        <OtpBoxes digits={digits} setDigits={setDigits} invalid={!!err && digits.join('').length === 6} />
+                      </div>
+                      <div className="mt-5 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={verifyCode}
+                          disabled={busy || digits.join('').length < 6}
+                          className="inline-flex h-10.5 items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white hover:bg-[#0B3F43] disabled:opacity-50"
+                        >
+                          {busy ? 'Verifying…' : 'Confirm code'} <Check className="size-4" />
+                        </button>
+                        {resendIn > 0 ? (
+                          <span className="text-xs text-[#64748B]">Resend in {resendIn}s</span>
+                        ) : (
+                          <button type="button" onClick={sendCode} className="text-xs font-semibold text-[#0F5257] hover:underline">
+                            Resend code
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ============================================================
+                  STEP 3: CREDENTIALS, STATUTORY COUNCIL & CLINICAL SCOPE
+                 ============================================================ */}
+              {step === 2 && (
+                <>
+                  <div className="border-b border-[#E2E8F0] pb-4">
+                    <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 3 OF 5</p>
+                    <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
+                      Credentials, council &amp; practice scope
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Registration fields adapt based on whether you are under NMC, RCI, NCAHP, or a supervised internship.
+                    </p>
+                  </div>
+
+                  <div className="mt-6 space-y-5">
+                    {/* Practice Tier */}
+                    <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                      <label className="flex cursor-pointer items-center justify-between gap-3">
+                        <span className="flex items-center gap-3">
+                          <GraduationCap className="size-5 shrink-0 text-[#0F5257]" />
+                          <span>
+                            <strong className="block text-sm font-semibold text-[#0A2540]">
+                              Student / Supervised Clinical Intern
+                            </strong>
+                            <span className="block text-xs text-[#64748B]">
+                              Zero years experience allowed · Independent license exempt · Supervisor details required
+                            </span>
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          className="size-4.5 accent-[#0F5257]"
+                          checked={isStudent}
+                          onChange={(e) => {
+                            setIsStudent(e.target.checked)
+                            setLicensePrecheckNote('')
+                          }}
+                        />
+                      </label>
+
+                      {isStudent && (
+                        <div className="mt-4 grid gap-4 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+                          <div>
+                            <FieldLabel htmlFor="pf-sup-name">Clinical supervisor full name</FieldLabel>
+                            <input
+                              id="pf-sup-name"
+                              className={INPUT}
+                              placeholder="e.g. Dr. Kavita Rao"
+                              value={supervisorName}
+                              onChange={(e) => setSupervisorName(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <FieldLabel htmlFor="pf-sup-id">Supervisor RCI / NMC ID or Title</FieldLabel>
+                            <input
+                              id="pf-sup-id"
+                              className={INPUT}
+                              placeholder="e.g. RCI CRR A31024"
+                              value={supervisorCredential}
+                              onChange={(e) => setSupervisorCredential(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel htmlFor="pf-category">Professional category</FieldLabel>
+                        <select
+                          id="pf-category"
+                          className={INPUT}
+                          value={category}
+                          onChange={(e) => {
+                            setCategory(e.target.value)
+                            setLicensePrecheckNote('')
+                          }}
+                        >
+                          <option value="">Select category</option>
+                          {CATEGORIES.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                        {category === 'Other — specify below' && (
+                          <input
+                            className={`${INPUT} mt-2`}
+                            placeholder="Specify your category"
+                            value={otherCategory}
+                            onChange={(e) => setOtherCategory(e.target.value)}
+                          />
+                        )}
+                      </div>
+
+                      <div>
+                        <FieldLabel htmlFor="pf-qual">Highest qualification</FieldLabel>
+                        <select
+                          id="pf-qual"
+                          className={INPUT}
+                          value={qualification}
+                          onChange={(e) => setQualification(e.target.value)}
+                        >
+                          <option value="">Select qualification</option>
+                          {QUALIFICATIONS.map((q) => (
+                            <option key={q}>{q}</option>
+                          ))}
+                        </select>
+                        {qualification === 'Other — specify below' && (
+                          <input
+                            className={`${INPUT} mt-2`}
+                            placeholder="Specify your qualification"
+                            value={otherQualification}
+                            onChange={(e) => setOtherQualification(e.target.value)}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel htmlFor="pf-univ">
+                          {isStudent ? 'College / University' : 'Awarding University / Institute'}
+                        </FieldLabel>
+                        <input
+                          id="pf-univ"
+                          className={INPUT}
+                          placeholder="e.g. NIMHANS, TISS Mumbai, DU"
+                          value={university}
+                          onChange={(e) => setUniversity(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <FieldLabel htmlFor="pf-qyear">{isStudent ? 'Grad year' : 'Passing year'}</FieldLabel>
+                          <input
+                            id="pf-qyear"
+                            inputMode="numeric"
+                            maxLength={4}
+                            className={`${INPUT} ${proMono.className}`}
+                            placeholder={isStudent ? '2027' : '2021'}
+                            value={qualifyingYear}
+                            onChange={(e) => setQualifyingYear(e.target.value.replace(/\D/g, ''))}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor="pf-exp">Experience (yrs)</FieldLabel>
+                          <input
+                            id="pf-exp"
+                            inputMode="numeric"
+                            maxLength={2}
+                            className={`${INPUT} ${proMono.className}`}
+                            placeholder={isStudent ? '0' : '4'}
+                            value={experience}
+                            onChange={(e) => setExperience(e.target.value.replace(/\D/g, ''))}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <FieldLabel>Degree study mode</FieldLabel>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {[
+                          { key: 'regular' as const, label: 'Regular / Full-time Campus Program' },
+                          { key: 'distance_or_part_time' as const, label: 'Distance / Open / Part-time' },
+                        ].map((m) => (
+                          <button
+                            key={m.key}
+                            type="button"
+                            onClick={() => setDegreeMode(m.key)}
+                            className={`rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition-all ${
+                              degreeMode === m.key
+                                ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0A2540]'
+                                : 'border-[#CBD5E1] bg-white text-[#475569] hover:border-[#94A3B8]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dynamic Statutory License Box */}
+                    {category && (
+                      <div
+                        className={`rounded-lg border p-4 space-y-3 ${
+                          statutory.licenseRequired ? 'border-[#0F5257]/35 bg-[#F0FDFA]/60' : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-sm font-semibold text-[#0A2540]">
+                            <ShieldCheck className="size-4 text-[#0F5257]" />
+                            {statutory.councilLabel}
+                          </span>
+                          <span className="text-xs font-medium text-[#475569]">
+                            {statutory.licenseRequired ? `Required (${statutory.group})` : 'Optional'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#475569]">{statutory.registryHint}</p>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className={statutory.group === 'NCAHP_OR_ALLIED' || isStudent ? 'sm:col-span-2' : ''}>
+                            <label className={LABEL} htmlFor="pf-reg">
+                              {statutory.numberLabel}
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                id="pf-reg"
+                                className={`${INPUT} ${proMono.className}`}
+                                placeholder={statutory.numberPlaceholder}
+                                value={licenseNo}
+                                onChange={(e) => setLicenseNo(e.target.value)}
+                              />
+                              <button
+                                type="button"
+                                onClick={runLicensePrecheck}
+                                disabled={busy}
+                                className="shrink-0 rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F5257] hover:bg-[#F8FAFC]"
+                              >
+                                Pre-check
+                              </button>
+                            </div>
+                          </div>
+
+                          {statutory.group === 'NMC' && !isStudent && (
+                            <>
+                              <div>
+                                <FieldLabel htmlFor="pf-smc">State Medical Council</FieldLabel>
+                                <select
+                                  id="pf-smc"
+                                  className={INPUT}
+                                  value={stateMedicalCouncil}
+                                  onChange={(e) => setStateMedicalCouncil(e.target.value)}
+                                >
+                                  <option value="">Select SMC</option>
+                                  {STATE_MEDICAL_COUNCILS.map((smc) => (
+                                    <option key={smc}>{smc}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <FieldLabel htmlFor="pf-lic-yr">Council Registration Year</FieldLabel>
+                                <input
+                                  id="pf-lic-yr"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  className={`${INPUT} ${proMono.className}`}
+                                  placeholder="2019"
+                                  value={licenseYear}
+                                  onChange={(e) => setLicenseYear(e.target.value.replace(/\D/g, ''))}
+                                />
+                              </div>
+                            </>
+                          )}
+
+                          {statutory.group === 'RCI' && !isStudent && (
+                            <div>
+                              <FieldLabel htmlFor="pf-rci-exp">RCI Valid-Until Year</FieldLabel>
+                              <input
+                                id="pf-rci-exp"
+                                inputMode="numeric"
+                                maxLength={4}
+                                className={`${INPUT} ${proMono.className}`}
+                                placeholder="2028"
+                                value={licenseValidUntil}
+                                onChange={(e) => setLicenseValidUntil(e.target.value.replace(/\D/g, ''))}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {licensePrecheckNote && (
+                          <p className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs text-[#047857]">
+                            {licensePrecheckNote}
+                          </p>
+                        )}
+                      </div>
                     )}
+
+                    {/* Languages */}
+                    <div>
+                      <FieldLabel>Consultation languages (select 1 or more)</FieldLabel>
+                      <div className="flex flex-wrap gap-1.5">
+                        {LANGUAGES.map((l) => {
+                          const active = languages.includes(l)
+                          return (
+                            <button
+                              key={l}
+                              type="button"
+                              onClick={() => toggleChip(languages, setLanguages, l)}
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-[#0F5257] bg-[#0F5257] text-white'
+                                  : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                              }`}
+                            >
+                              {l}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Focus Areas */}
+                    <div>
+                      <FieldLabel>Primary clinical focus areas (1–8 · selected {focusAreas.length}/8)</FieldLabel>
+                      <div className="flex flex-wrap gap-1.5">
+                        {FOCUS_AREAS.map((area) => {
+                          const active = focusAreas.includes(area)
+                          return (
+                            <button
+                              key={area}
+                              type="button"
+                              onClick={() => toggleChip(focusAreas, setFocusAreas, area, 8)}
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-[#0A2540] bg-[#0A2540] text-white'
+                                  : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                              }`}
+                            >
+                              {area}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Fee & Mode */}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel htmlFor="pf-fee">Session fee (₹ per 45 min)</FieldLabel>
+                        <input
+                          id="pf-fee"
+                          inputMode="numeric"
+                          maxLength={5}
+                          className={`${INPUT} ${proMono.className}`}
+                          placeholder="e.g. 1000 (0 = pro-bono)"
+                          value={fee}
+                          onChange={(e) => setFee(e.target.value.replace(/\D/g, ''))}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>Consultation mode</FieldLabel>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {MODALITIES.map((m) => (
+                            <button
+                              key={m.key}
+                              type="button"
+                              onClick={() => setModality(m.key)}
+                              className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-all ${
+                                modality === m.key
+                                  ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0A2540]'
+                                  : 'border-[#CBD5E1] bg-white text-[#475569] hover:border-[#94A3B8]'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Optional Practice Boosters */}
+                    <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                        Optional Practice Preferences
+                      </p>
+
+                      <div>
+                        <FieldLabel optional>Therapeutic approaches</FieldLabel>
+                        <div className="flex flex-wrap gap-1.5">
+                          {THERAPEUTIC_APPROACHES.map((ap) => {
+                            const active = therapeuticApproaches.includes(ap)
+                            return (
+                              <button
+                                key={ap}
+                                type="button"
+                                onClick={() => toggleChip(therapeuticApproaches, setTherapeuticApproaches, ap)}
+                                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                  active
+                                    ? 'border-[#0F5257] bg-[#ECFDF5] text-[#047857]'
+                                    : 'border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]'
+                                }`}
+                              >
+                                {ap}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E2E8F0] bg-white p-3">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4 shrink-0 accent-[#0F5257]"
+                          checked={optInTalkNow}
+                          onChange={(e) => setOptInTalkNow(e.target.checked)}
+                        />
+                        <span>
+                          <strong className="block text-xs font-semibold text-[#0A2540]">
+                            Opt-in to occasional free 8–10 min &quot;Talk Now&quot; slots (7–11 PM IST)
+                          </strong>
+                          <span className="block text-xs text-[#64748B]">
+                            Zero commission in Phase 1; helps seekers convert to regular follow-up clients.
+                          </span>
+                        </span>
+                      </label>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <FieldLabel htmlFor="pf-assoc" optional>
+                            Association ID (IPS / IACP / APA)
+                          </FieldLabel>
+                          <input
+                            id="pf-assoc"
+                            className={INPUT}
+                            placeholder="e.g. IACP Member #4120"
+                            value={associationMembership}
+                            onChange={(e) => setAssociationMembership(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor="pf-indem" optional>
+                            Professional indemnity policy
+                          </FieldLabel>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              className="size-4 shrink-0 accent-[#0F5257]"
+                              checked={hasIndemnity}
+                              onChange={(e) => setHasIndemnity(e.target.checked)}
+                            />
+                            <input
+                              id="pf-indem"
+                              disabled={!hasIndemnity}
+                              className={`${INPUT} disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]`}
+                              placeholder={hasIndemnity ? 'Insurer / Policy No.' : 'Tick if insured'}
+                              value={indemnityPolicyNo}
+                              onChange={(e) => setIndemnityPolicyNo(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <FieldLabel htmlFor="pf-bio" optional>
+                          Short public bio
+                        </FieldLabel>
+                        <textarea
+                          id="pf-bio"
+                          rows={3}
+                          maxLength={500}
+                          className={`${INPUT} h-auto py-2.5`}
+                          placeholder="Two lines about your practice and therapeutic style."
+                          value={bio}
+                          onChange={(e) => setBio(e.target.value)}
+                        />
+                        <p className="mt-1 text-right text-xs text-[#64748B]">{500 - bio.length} characters remaining</p>
+                      </div>
+                    </div>
                   </div>
                 </>
               )}
-            </>
-          )}
 
-          {step === 2 && (
-            <>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">STEP 3 OF 5</p>
-              <h1 className="text-2xl font-bold tracking-tight">Your practice</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Tell seekers what kind of help you offer.</p>
+              {/* ============================================================
+                  STEP 4: PRACTICE SETTING, ADDRESSES & OPTIONAL PAYOUT
+                 ============================================================ */}
+              {step === 3 && (
+                <>
+                  <div className="border-b border-[#E2E8F0] pb-4">
+                    <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 4 OF 5</p>
+                    <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
+                      Practice setting &amp; KYC addresses
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Your residential address is used strictly for KYC and is never published. Clinic address is public only if you offer in-person visits.
+                    </p>
+                  </div>
 
-              <div className="mt-5 rounded-xl border border-border bg-muted/30 p-4">
-                <button type="button" onClick={() => setIsStudent((v) => !v)} className="flex w-full items-center justify-between text-left" aria-pressed={isStudent}>
-                  <span className="flex items-center gap-2.5">
-                    <GraduationCap className="size-4.5 text-primary" />
-                    <span>
-                      <strong className="block text-xs">I&apos;m a student / intern</strong>
-                      <small className="text-[10px] text-muted-foreground">Supervised practice · zero experience OK</small>
-                    </span>
-                  </span>
-                  <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${isStudent ? 'bg-primary' : 'bg-input'}`}>
-                    <span className={`absolute top-0.5 size-4 rounded-full bg-white transition-all ${isStudent ? 'left-4.5' : 'left-0.5'}`} />
-                  </span>
-                </button>
-                {isStudent && (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-6 space-y-5">
                     <div>
-                      <label className={LABEL} htmlFor="pf-college">College / institute *</label>
-                      <input id="pf-college" className={INPUT} placeholder="e.g. NIMHANS" value={college} onChange={(e) => setCollege(e.target.value)} />
+                      <FieldLabel>Primary practice setting</FieldLabel>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {PRACTICE_SETTINGS.map((ps) => (
+                          <button
+                            key={ps.key}
+                            type="button"
+                            onClick={() => {
+                              setPracticeSetting(ps.key)
+                              if (ps.key === 'online_home' && !hasInPersonComponent) setSameAddress(true)
+                            }}
+                            className={`rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition-all ${
+                              practiceSetting === ps.key
+                                ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0A2540]'
+                                : 'border-[#CBD5E1] bg-white text-[#475569] hover:border-[#94A3B8]'
+                            }`}
+                          >
+                            {ps.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div>
-                      <label className={LABEL} htmlFor="pf-gradyr">Expected completion year *</label>
+
+                    <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                      <p className="flex items-center gap-2 text-sm font-semibold text-[#0A2540]">
+                        <Home className="size-4 text-[#0F5257]" /> Residential KYC address *{' '}
+                        <span className="text-xs font-normal text-[#64748B]">(Private · never shown to seekers)</span>
+                      </p>
                       <input
-                        id="pf-gradyr"
-                        inputMode="numeric"
-                        maxLength={4}
                         className={INPUT}
-                        placeholder="2027"
-                        value={gradYear}
-                        onChange={(e) => setGradYear(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Address line 1 — flat / house no., street *"
+                        value={resAddr.line1}
+                        onChange={(e) => setResAddr({ ...resAddr, line1: e.target.value })}
                       />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-4 grid gap-4">
-                <div>
-                  <label className={LABEL} htmlFor="pf-category">Type of professional *</label>
-                  <select id="pf-category" className={INPUT} value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="">Select type</option>
-                    {CATEGORIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                  {category === 'Other — specify below' && (
-                    <input
-                      className={`${INPUT} mt-2`}
-                      placeholder="Type your category, e.g. Animal-assisted therapist"
-                      value={otherCategory}
-                      onChange={(e) => setOtherCategory(e.target.value)}
-                    />
-                  )}
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={LABEL} htmlFor="pf-qual">Highest qualification *</label>
-                    <select id="pf-qual" className={INPUT} value={qualification} onChange={(e) => setQualification(e.target.value)}>
-                      <option value="">Select qualification</option>
-                      {QUALIFICATIONS.map((q) => (
-                        <option key={q}>{q}</option>
-                      ))}
-                    </select>
-                    {qualification === 'Other — specify below' && (
                       <input
-                        className={`${INPUT} mt-2`}
-                        placeholder="Type your qualification"
-                        value={otherQualification}
-                        onChange={(e) => setOtherQualification(e.target.value)}
+                        className={INPUT}
+                        placeholder="Address line 2 — locality / landmark (Optional)"
+                        value={resAddr.line2}
+                        onChange={(e) => setResAddr({ ...resAddr, line2: e.target.value })}
                       />
-                    )}
-                  </div>
-                  <div>
-                    <label className={LABEL} htmlFor="pf-exp">Years of practice *</label>
-                    <input
-                      id="pf-exp"
-                      inputMode="numeric"
-                      maxLength={2}
-                      className={INPUT}
-                      placeholder={isStudent ? '0' : 'e.g. 4'}
-                      value={experience}
-                      onChange={(e) => setExperience(e.target.value.replace(/\D/g, ''))}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className={LABEL} htmlFor="pf-reg">Registration / licence number (optional)</label>
-                  <input
-                    id="pf-reg"
-                    className={INPUT}
-                    placeholder="RCI / state council ID — verified in step 5"
-                    value={licenseNo}
-                    onChange={(e) => setLicenseNo(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <span className={LABEL}>
-                    Languages you can consult in * <span className="font-normal text-muted-foreground">(locked list — pick one or more)</span>
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {LANGUAGES.map((l) => (
-                      <button
-                        key={l}
-                        type="button"
-                        onClick={() => toggleLanguage(l)}
-                        className={`rounded-full border px-3 py-1.5 text-[11px] transition-colors ${
-                          languages.includes(l) ? 'border-primary bg-accent text-accent-foreground' : 'border-border text-muted-foreground hover:border-ring'
-                        }`}
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={LABEL} htmlFor="pf-fee">Session fee (₹ per 45 min) *</label>
-                    <input
-                      id="pf-fee"
-                      inputMode="numeric"
-                      maxLength={5}
-                      className={INPUT}
-                      placeholder="e.g. 800 · 0 = pro-bono"
-                      value={fee}
-                      onChange={(e) => setFee(e.target.value.replace(/\D/g, ''))}
-                    />
-                  </div>
-                  <div>
-                    <span className={LABEL}>Consultation mode *</span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {MODALITIES.map((m) => (
-                        <button
-                          key={m.key}
-                          type="button"
-                          onClick={() => setModality(m.key)}
-                          className={`rounded-xl border px-2 py-2.5 text-[10px] transition-colors ${
-                            modality === m.key ? 'border-primary bg-accent text-accent-foreground' : 'border-border text-muted-foreground hover:border-ring'
-                          }`}
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <input
+                          className={INPUT}
+                          placeholder="City *"
+                          value={resAddr.city}
+                          onChange={(e) => setResAddr({ ...resAddr, city: e.target.value })}
+                        />
+                        <select
+                          className={INPUT}
+                          value={resAddr.state}
+                          onChange={(e) => setResAddr({ ...resAddr, state: e.target.value })}
                         >
-                          {m.label}
-                        </button>
-                      ))}
+                          <option value="">State *</option>
+                          {STATES.map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                        <input
+                          className={`${INPUT} ${proMono.className}`}
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="6-digit PIN *"
+                          value={resAddr.pincode}
+                          onChange={(e) => setResAddr({ ...resAddr, pincode: e.target.value.replace(/\D/g, '') })}
+                        />
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <div>
-                  <label className={LABEL} htmlFor="pf-bio">Short bio (optional)</label>
-                  <textarea
-                    id="pf-bio"
-                    rows={3}
-                    maxLength={400}
-                    className={`${INPUT} py-2.5`}
-                    placeholder="Two lines about your approach. Shown on your public profile after verification."
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                  />
-                  <p className="mt-1 text-right text-[10px] text-muted-foreground">{400 - bio.length} characters left</p>
-                </div>
-              </div>
-            </>
-          )}
 
-          {step === 3 && (
-            <>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">STEP 4 OF 5</p>
-              <h1 className="text-2xl font-bold tracking-tight">Addresses</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Only your professional address (or city) is ever shown to seekers — never the residential one.</p>
-
-              <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/30 p-4">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-[#8c7cf3]"
-                  checked={sameAddress}
-                  onChange={(e) => setSameAddress(e.target.checked)}
-                />
-                <span>
-                  <strong className="block text-xs">My professional address is the same as my residence</strong>
-                  <small className="text-[10px] text-muted-foreground">Tick this if you consult from home. Residential address is never published.</small>
-                </span>
-              </label>
-
-              {!sameAddress && (
-                <div className="mt-4 rounded-xl border border-border bg-muted/30 p-4">
-                  <p className="mb-3 flex items-center gap-2 text-xs font-bold">
-                    <Building2 className="size-4 text-primary" /> Professional address
-                  </p>
-                  <div className="grid gap-3">
-                    <input className={INPUT} placeholder="Address line 1 — clinic / building *" value={profAddr.line1} onChange={(e) => setProfAddr({ ...profAddr, line1: e.target.value })} />
-                    <input className={INPUT} placeholder="Address line 2 — area, landmark (optional)" value={profAddr.line2} onChange={(e) => setProfAddr({ ...profAddr, line2: e.target.value })} />
-                    <div className="grid grid-cols-[1fr_130px] gap-3">
-                      <input className={INPUT} placeholder="City *" value={profAddr.city} onChange={(e) => setProfAddr({ ...profAddr, city: e.target.value })} />
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E2E8F0] bg-white p-3.5">
                       <input
-                        className={INPUT}
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Pincode *"
-                        value={profAddr.pincode}
-                        onChange={(e) => setProfAddr({ ...profAddr, pincode: e.target.value.replace(/\D/g, '') })}
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 accent-[#0F5257]"
+                        checked={sameAddress}
+                        onChange={(e) => setSameAddress(e.target.checked)}
+                      />
+                      <span>
+                        <strong className="block text-sm font-medium text-[#0A2540]">
+                          My practice / tele-health base is the same as my residential address
+                        </strong>
+                        <span className="block text-xs text-[#64748B]">
+                          If checked, only your city and state appear publicly.
+                        </span>
+                      </span>
+                    </label>
+
+                    {(!sameAddress || hasInPersonComponent) && (
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-[#0A2540]">
+                          <Building2 className="size-4 text-[#0F5257]" /> Clinic / Hospital establishment details
+                        </p>
+                        <div>
+                          <FieldLabel htmlFor="pf-clinic-name" optional={!hasInPersonComponent}>
+                            Clinic / Hospital name
+                          </FieldLabel>
+                          <input
+                            id="pf-clinic-name"
+                            className={INPUT}
+                            placeholder="e.g. MindSpace Clinical Chamber"
+                            value={clinicName}
+                            onChange={(e) => setClinicName(e.target.value)}
+                          />
+                        </div>
+                        {!sameAddress && (
+                          <>
+                            <input
+                              className={INPUT}
+                              placeholder="Clinic address line 1 — building / floor / road *"
+                              value={profAddr.line1}
+                              onChange={(e) => setProfAddr({ ...profAddr, line1: e.target.value })}
+                            />
+                            <input
+                              className={INPUT}
+                              placeholder="Clinic address line 2 — area, landmark (Optional)"
+                              value={profAddr.line2}
+                              onChange={(e) => setProfAddr({ ...profAddr, line2: e.target.value })}
+                            />
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              <input
+                                className={INPUT}
+                                placeholder="City *"
+                                value={profAddr.city}
+                                onChange={(e) => setProfAddr({ ...profAddr, city: e.target.value })}
+                              />
+                              <select
+                                className={INPUT}
+                                value={profAddr.state}
+                                onChange={(e) => setProfAddr({ ...profAddr, state: e.target.value })}
+                              >
+                                <option value="">State *</option>
+                                {STATES.map((s) => (
+                                  <option key={s}>{s}</option>
+                                ))}
+                              </select>
+                              <input
+                                className={`${INPUT} ${proMono.className}`}
+                                inputMode="numeric"
+                                maxLength={6}
+                                placeholder="6-digit PIN *"
+                                value={profAddr.pincode}
+                                onChange={(e) => setProfAddr({ ...profAddr, pincode: e.target.value.replace(/\D/g, '') })}
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    <div>
+                      <FieldLabel htmlFor="pf-upi" optional>
+                        Payout UPI ID (activates after license audit)
+                      </FieldLabel>
+                      <input
+                        id="pf-upi"
+                        className={`${INPUT} ${proMono.className}`}
+                        placeholder="e.g. doctor@okicici"
+                        value={payoutUpi}
+                        onChange={(e) => setPayoutUpi(e.target.value)}
                       />
                     </div>
                   </div>
-                </div>
+                </>
               )}
 
-              <div className="mt-4 rounded-xl border border-border bg-muted/30 p-4">
-                <p className="mb-3 flex items-center gap-2 text-xs font-bold">
-                  <Home className="size-4 text-primary" /> Residential address {sameAddress ? '(used for both)' : ''}
-                </p>
-                <div className="grid gap-3">
-                  <input className={INPUT} placeholder="Address line 1 — house / street *" value={resAddr.line1} onChange={(e) => setResAddr({ ...resAddr, line1: e.target.value })} />
-                  <input className={INPUT} placeholder="Address line 2 — area, landmark (optional)" value={resAddr.line2} onChange={(e) => setResAddr({ ...resAddr, line2: e.target.value })} />
-                  <div className="grid grid-cols-[1fr_130px] gap-3">
-                    <input className={INPUT} placeholder="City *" value={resAddr.city} onChange={(e) => setResAddr({ ...resAddr, city: e.target.value })} />
-                    <input
-                      className={INPUT}
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="Pincode *"
-                      value={resAddr.pincode}
-                      onChange={(e) => setResAddr({ ...resAddr, pincode: e.target.value.replace(/\D/g, '') })}
+              {/* ============================================================
+                  STEP 5: DOCUMENTS & DECLARATIONS
+                 ============================================================ */}
+              {step === 4 && (
+                <>
+                  <div className="border-b border-[#E2E8F0] pb-4">
+                    <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 5 OF 5</p>
+                    <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
+                      Verification documents &amp; declarations
+                    </h1>
+                    <p className="mt-1 text-sm text-[#475569]">
+                      Accepted formats: PDF, JPG, PNG (max 5 MB; signature max 2 MB). Submitting grants immediate Provisional Workspace access.
+                    </p>
+                  </div>
+
+                  <div className="mt-6 grid gap-3">
+                    <DocDropzone
+                      icon={<Lock className="size-4.5" />}
+                      title="Government-issued photo ID"
+                      required
+                      hint="Masked Aadhaar, PAN card, Passport, or Voter ID"
+                      file={docs.govt_id}
+                      onPick={(f) => void pickDoc('govt_id', f)}
+                    />
+                    <DocDropzone
+                      icon={<GraduationCap className="size-4.5" />}
+                      title="Highest qualifying degree certificate"
+                      required
+                      hint={
+                        isStudent
+                          ? 'College bonafide / latest marksheet accepted for interns'
+                          : 'Degree or provisional passing certificate from recognized university'
+                      }
+                      file={docs.degree}
+                      onPick={(f) => void pickDoc('degree', f)}
+                    />
+                    <DocDropzone
+                      icon={<ScanLine className="size-4.5" />}
+                      title={
+                        statutory.group === 'NMC'
+                          ? 'State Medical Council / NMC certificate'
+                          : statutory.group === 'RCI'
+                            ? 'RCI Central Rehabilitation Register (CRR) card'
+                            : 'NCAHP UID / Allied Council / Association ID'
+                      }
+                      required={statutory.licenseRequired}
+                      hint={
+                        statutory.licenseRequired
+                          ? `Mandatory statutory registration proof for ${category}`
+                          : 'Optional for Counselling Psychologists & Student Interns'
+                      }
+                      file={docs.license}
+                      onPick={(f) => void pickDoc('license', f)}
+                    />
+                    <DocDropzone
+                      icon={<PenTool className="size-4.5" />}
+                      title="Digital signature image"
+                      required
+                      hint="JPG or PNG under 2 MB on plain background"
+                      file={docs.signature}
+                      onPick={(f) => void pickDoc('signature', f)}
+                    />
+                    <DocDropzone
+                      icon={<Building2 className="size-4.5" />}
+                      title="Clinic / OPD establishment proof"
+                      required={false}
+                      hint="Optional — required only if requesting a verified physical clinic badge"
+                      file={docs.clinic_proof}
+                      onPick={(f) => void pickDoc('clinic_proof', f)}
+                    />
+                    <DocDropzone
+                      icon={<FileCheck2 className="size-4.5" />}
+                      title={
+                        isStudent
+                          ? 'Supervisor endorsement / internship letter'
+                          : 'Malpractice insurance / work experience letter'
+                      }
+                      required={false}
+                      hint="Optional supporting credential for faster verification"
+                      file={docs.supporting_doc}
+                      onPick={(f) => void pickDoc('supporting_doc', f)}
                     />
                   </div>
-                </div>
-              </div>
-            </>
-          )}
 
-          {step === 4 && (
-            <>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">STEP 5 OF 5</p>
-              <h1 className="text-2xl font-bold tracking-tight">Verification documents</h1>
-              <p className="mt-1 text-xs text-muted-foreground">Going live is gated on manual review. Formats: PDF / JPG / PNG, max 5 MB each.</p>
-
-              <div className="mt-5 grid gap-3">
-                <DocBlock
-                  icon={<GraduationCap className="size-5" />}
-                  title="Highest degree certificate"
-                  tag="REQUIRED"
-                  hint="Final semester marksheet accepted for interns"
-                  file={docs.degree}
-                  onPick={(f) => pickDoc('degree', f)}
-                />
-                <DocBlock
-                  icon={<ScanLine className="size-5" />}
-                  title="Licence / registration card"
-                  tag="OPTIONAL"
-                  hint="RCI, state council or association card — skip if you'll register later"
-                  file={docs.license}
-                  onPick={(f) => pickDoc('license', f)}
-                />
-                <DocBlock
-                  icon={<PenTool className="size-5" />}
-                  title="Signature"
-                  tag="REQUIRED"
-                  hint="JPG or PNG only, under 2 MB, plain background"
-                  file={docs.signature}
-                  onPick={(f) => pickDoc('signature', f)}
-                />
-              </div>
-              <p className="mt-4 flex items-start gap-2 rounded-xl border border-border bg-muted/30 px-3.5 py-3 text-[10px] leading-relaxed text-muted-foreground">
-                <Globe className="mt-0.5 size-3.5 shrink-0 text-[#6ad39f]" />
-                Documents are stored encrypted in India (DPDP 2023) and deleted if you withdraw your application. We never share your KYC paperwork with seekers.
-              </p>
-            </>
-          )}
-
-          {err && <p className="seeker-error">{err}</p>}
-          {docErr && <p className="seeker-error">{docErr}</p>}
-
-          {step !== 1 && (
-            <div className="mt-6 flex items-center justify-between gap-3">
-              {step > 0 ? (
-                <button type="button" onClick={back} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-                  <ArrowLeft className="size-3.5" /> Back
-                </button>
-              ) : (
-                <Link href="/professional/login" className="text-xs text-muted-foreground hover:text-foreground" style={{ textDecoration: 'none' }}>
-                  Already registered? Sign in
-                </Link>
+                  <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+                      Statutory &amp; Ethical Attestation *
+                    </p>
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-[#334155]">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 accent-[#0F5257]"
+                        checked={consentGoodStanding}
+                        onChange={(e) => setConsentGoodStanding(e.target.checked)}
+                      />
+                      <span>
+                        <strong>Good Standing Declaration:</strong> I confirm my documents are authentic and I have no active suspensions or disciplinary sanctions from NMC, RCI, NCAHP, or any medical/psychological board.
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-[#334155]">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 accent-[#0F5257]"
+                        checked={consentIndianLaws}
+                        onChange={(e) => setConsentIndianLaws(e.target.checked)}
+                      />
+                      <span>
+                        <strong>Indian Clinical &amp; Privacy Compliance:</strong> I agree to abide by the Mental Healthcare Act (MHCA) 2017, Telemedicine Practice Guidelines (including Schedule X / NDPS rules), DPDP Act 2023, and the{' '}
+                        <Link href="/professional/terms" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0F5257] underline">
+                          Practitioner Terms &amp; Compliance Policy ↗
+                        </Link>
+                        .
+                      </span>
+                    </label>
+                  </div>
+                </>
               )}
-              <Button className="h-11 min-w-40 rounded-xl text-sm" onClick={continueStep}>
-                {footerAction} <ArrowRight data-icon="inline-end" />
-              </Button>
-            </div>
-          )}
-        </div>
 
-        <p className="mt-4 text-center text-[10px] leading-relaxed text-muted-foreground">
-          Privacy-first: alias chats, masked previews, DPDP-compliant storage. Questions? support@psycbridge.in
-        </p>
+              {(err || docErr) && (
+                <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <span>{err || docErr}</span>
+                </div>
+              )}
+
+              {/* Persistent Card Footer (Stripe / Cal.com pattern) */}
+              <div className="mt-7 flex items-center justify-between gap-3 border-t border-[#E2E8F0] pt-5">
+                {step > 0 ? (
+                  <button
+                    type="button"
+                    onClick={back}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                  >
+                    <ArrowLeft className="size-4" /> Back
+                  </button>
+                ) : (
+                  <Link
+                    href="/professional/login"
+                    className="text-sm font-medium text-[#475569] hover:text-[#0A2540] no-underline"
+                  >
+                    Already registered? Sign in
+                  </Link>
+                )}
+
+                <button
+                  type="button"
+                  onClick={continueStep}
+                  disabled={busy}
+                  className="inline-flex h-10.5 items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#0B3F43] disabled:opacity-50"
+                >
+                  {busy ? 'Saving…' : footerAction} <ArrowRight className="size-4" />
+                </button>
+              </div>
+            </div>
+          </main>
+
+        {/* Subtle Corner Utility Links */}
+        <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#64748B]">
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="size-3 text-[#059669]" /> Draft saved locally · DPDP Act 2023 encrypted
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/professional/field-guide"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#64748B] hover:text-[#0A2540] hover:underline no-underline"
+            >
+              Required vs Optional ↗
+            </Link>
+            <span>·</span>
+            <Link
+              href="/professional/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#64748B] hover:text-[#0A2540] hover:underline no-underline"
+            >
+              Terms &amp; Conditions ↗
+            </Link>
+            <span>·</span>
+            <Link
+              href="/professional/login"
+              className="font-medium text-[#0F5257] hover:underline no-underline"
+            >
+              Sign in
+            </Link>
+          </div>
+        </footer>
       </div>
-    </main>
+    </div>
   )
 }
 
-function DocBlock({
+function DocDropzone({
   icon,
   title,
   hint,
-  tag,
+  required,
   file,
   onPick,
 }: {
   icon: React.ReactNode
   title: string
   hint: string
-  tag: 'REQUIRED' | 'OPTIONAL'
-  file: DocFile
+  required: boolean
+  file: UploadedDocMeta | null
   onPick: (f: File | null) => void
 }) {
   return (
-    <div className={`flex items-center gap-3.5 rounded-xl border p-4 transition-colors ${file ? 'border-[#2f4a41] bg-[#182420]' : 'border-border bg-muted/30'}`}>
-      <span className={`grid size-11 shrink-0 place-items-center rounded-full ${file ? 'bg-[#253f36] text-[#6ad39f]' : 'bg-[#29243d] text-[#a89cff]'}`}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-xs font-bold">
-          {title}
-          <i className={`text-[9px] font-semibold not-italic ${tag === 'REQUIRED' ? 'text-[#e2b66a]' : 'text-muted-foreground'}`}>{tag}</i>
+    <div
+      className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-lg border px-4 py-3.5 transition-colors ${
+        file
+          ? 'border-[#A7F3D0] bg-[#ECFDF5]/60'
+          : 'border-[1.5px] border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#94A3B8]'
+      }`}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span
+          className={`grid size-10 shrink-0 place-items-center rounded-lg border ${
+            file ? 'border-[#A7F3D0] bg-white text-[#059669]' : 'border-[#E2E8F0] bg-white text-[#475569]'
+          }`}
+        >
+          {file ? <Check className="size-4.5" /> : icon}
         </span>
-        <small className="mt-0.5 block truncate text-[10px] text-muted-foreground">
-          {file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : hint}
-        </small>
-      </span>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-[#0A2540]">
+            {title}{' '}
+            {required ? (
+              <span className="text-[#DC2626]">*</span>
+            ) : (
+              <span className="text-xs font-normal text-[#64748B]">(Optional)</span>
+            )}
+          </p>
+          <p className="truncate text-xs text-[#64748B]">
+            {file ? `${file.name} (${(file.size / 1024).toFixed(0)} KB)` : hint}
+          </p>
+        </div>
+      </div>
+
       {file ? (
-        <button type="button" onClick={() => onPick(null)} className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground">
-          remove
+        <button
+          type="button"
+          onClick={() => onPick(null)}
+          className="shrink-0 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+        >
+          Remove
         </button>
       ) : (
-        <label className="shrink-0 cursor-pointer rounded-lg border border-input px-3 py-1.5 text-[10px] font-semibold text-foreground hover:border-ring">
+        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0A2540] hover:bg-[#F1F5F9]">
+          <UploadCloud className="size-3.5 text-[#0F5257]" />
           Upload
           <input
             type="file"
+            accept={title.toLowerCase().includes('signature') ? 'image/png,image/jpeg' : '.pdf,image/png,image/jpeg'}
             className="hidden"
             onChange={(e) => {
               onPick(e.target.files?.[0] ?? null)

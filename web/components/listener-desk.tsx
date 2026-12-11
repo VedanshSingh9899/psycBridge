@@ -1,14 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import {
   Activity,
+  AlertCircle,
   BarChart3,
   Bell,
   BookOpen,
   Check,
   ChevronRight,
-  CircleHelp,
   Clock3,
   HeartHandshake,
   LayoutDashboard,
@@ -22,10 +23,7 @@ import {
   Sparkles,
   Users,
   X,
-  Zap,
 } from 'lucide-react'
-
-import { Button } from '@/components/ui/button'
 import { api, timeAgo, waitMinOf, type ChatMsg, type QueueCase } from '@/lib/api'
 
 const LISTENER_ID = 'listener-1'
@@ -39,18 +37,55 @@ function lsGet<T>(k: string, fb: T): T {
   }
 }
 
-// Demo directory entries (Phase 1: no backend for history — live-owned cases
-// are prepended at runtime, see directory below).
-const clients = [
-  { alias: 'SunlitPine', lang: 'English', risk: 'Medium', time: 'Today, 7:12 PM', hop: 'You', diagnosis: 'Anxiety symptoms', lastSeen: 'Today, 7:12 PM', sessions: 8, summary: 'Working through exam pressure and sleep disruption.', history: ['Listener check-in completed', 'Breathing routine shared', 'Follow-up with Dr. Nisha scheduled'] },
-  { alias: 'MangoRiver', lang: 'Hindi', risk: 'High', time: 'Yesterday, 9:18 PM', hop: 'You', diagnosis: 'Acute stress response', lastSeen: 'Yesterday, 9:18 PM', sessions: 12, summary: 'Feeling overwhelmed after a difficult week.', history: ['Safety check completed', 'High-risk handoff sent to Dr. Mehta', 'Supervision review pending'] },
-  { alias: 'SoftCloud', lang: 'Hindi', risk: 'Low', time: 'Mon, 8:40 PM', hop: 'You → Dr. N', diagnosis: 'Low mood', lastSeen: 'Mon, 8:40 PM', sessions: 5, summary: 'Building a steady support routine with weekly listening.', history: ['First conversation completed', 'Resource brief shared', 'Case reviewed with Dr. N'] },
+const SAMPLE_CLIENTS = [
+  {
+    alias: 'SunlitPine',
+    lang: 'English',
+    risk: 'Medium',
+    time: 'Today, 7:12 PM',
+    hop: 'You',
+    diagnosis: 'Anxiety symptoms',
+    lastSeen: 'Today, 7:12 PM',
+    sessions: 8,
+    summary: 'Working through exam pressure and sleep disruption.',
+    history: ['Listener check-in completed', 'Breathing routine shared', 'Follow-up scheduled'],
+  },
+  {
+    alias: 'MangoRiver',
+    lang: 'Hindi',
+    risk: 'High',
+    time: 'Yesterday, 9:18 PM',
+    hop: 'You',
+    diagnosis: 'Acute stress response',
+    lastSeen: 'Yesterday, 9:18 PM',
+    sessions: 12,
+    summary: 'Feeling overwhelmed after a difficult week.',
+    history: ['Safety check completed', 'High-risk handoff sent to Dr. Mehta', 'Supervision review pending'],
+  },
+  {
+    alias: 'SoftCloud',
+    lang: 'Hindi',
+    risk: 'Low',
+    time: 'Mon, 8:40 PM',
+    hop: 'You → Dr. N',
+    diagnosis: 'Low mood',
+    lastSeen: 'Mon, 8:40 PM',
+    sessions: 5,
+    summary: 'Building a steady support routine with weekly listening.',
+    history: ['First conversation completed', 'Resource brief shared', 'Case reviewed with Dr. N'],
+  },
 ]
 
 function RiskBadge({ risk }: { risk: string }) {
   const r = (risk || 'low').toLowerCase()
+  const cls =
+    r === 'high'
+      ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+      : r === 'medium'
+        ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+        : 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
   const label = r === 'high' ? 'High' : r === 'medium' ? 'Medium' : 'Low'
-  return <span className={`risk risk-${r === 'high' ? 'high' : r === 'medium' ? 'medium' : 'low'}`}>{label}</span>
+  return <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{label}</span>
 }
 
 interface Session {
@@ -70,7 +105,6 @@ interface Owned {
 
 export function ListenerDesk() {
   const [availability, setAvailability] = useState<'Available' | 'Paused' | 'Full'>('Available')
-  // live queue (Phase 1 API) — priority-sorted, no manual picking
   const [activeQueue, setActiveQueue] = useState<QueueCase[]>([])
   const [queueLen, setQueueLen] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
@@ -85,7 +119,7 @@ export function ListenerDesk() {
   const [owned, setOwned] = useState<Owned[]>([])
   const [seen, setSeen] = useState<string[]>([])
   const [err, setErr] = useState('')
-  const [selectedClient, setSelectedClient] = useState<(typeof clients)[number] | null>(null)
+  const [selectedClient, setSelectedClient] = useState<(typeof SAMPLE_CLIENTS)[number] | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [notice, setNotice] = useState('')
   const [showSearch, setShowSearch] = useState(false)
@@ -98,12 +132,14 @@ export function ListenerDesk() {
     window.setTimeout(() => setNotice(''), 2400)
   }
 
-  const queueLabel = useMemo(() => availability === 'Available' ? 'You are visible in the queue' : 'New cases are paused', [availability])
+  const queueLabel = useMemo(
+    () => (availability === 'Available' ? 'You are visible in the queue' : 'New cases are paused'),
+    [availability],
+  )
 
-  // live-owned clients (local only in Phase 1) feed the directory too
   const directory = useMemo(() => {
     const live = owned
-      .filter((o) => !clients.some((c) => c.alias === o.alias))
+      .filter((o) => !SAMPLE_CLIENTS.some((c) => c.alias === o.alias))
       .map((o) => ({
         alias: o.alias,
         lang: o.lang,
@@ -116,7 +152,7 @@ export function ListenerDesk() {
         summary: 'Accepted from the live queue.',
         history: ['Accepted from the live queue'],
       }))
-    return [...live, ...clients]
+    return [...live, ...SAMPLE_CLIENTS]
   }, [owned])
 
   useEffect(() => {
@@ -127,7 +163,6 @@ export function ListenerDesk() {
   const refreshQueue = useCallback(async () => {
     try {
       const q = await api.queue()
-      // priority auto-sort: high-risk first, then stuck (>15m), then oldest
       const cases = [...(q.cases || [])].sort((a, b) => {
         const rank = (c: QueueCase) =>
           (c.risk || '').toLowerCase() === 'high' ? 0 : waitMinOf(c.created_at) > 15 ? 1 : 2
@@ -142,7 +177,6 @@ export function ListenerDesk() {
     }
   }, [])
 
-  // heartbeat while Available (backend prunes >90s) + queue poll
   useEffect(() => {
     if (!online) return
     api.availability(LISTENER_ID).catch(() => {})
@@ -155,7 +189,6 @@ export function ListenerDesk() {
     }
   }, [online, refreshQueue])
 
-  // poll queue (no heartbeat) while Paused/Full so counts stay fresh
   useEffect(() => {
     if (online) return
     refreshQueue()
@@ -163,7 +196,6 @@ export function ListenerDesk() {
     return () => clearInterval(q)
   }, [online, refreshQueue])
 
-  // chat polling
   useEffect(() => {
     if (!session || ended) return
     let stop = false
@@ -183,7 +215,6 @@ export function ListenerDesk() {
     }
   }, [session, ended])
 
-  // session clock (10-min session, wrap nudge at 8)
   useEffect(() => {
     if (!session || ended) return
     const t = setInterval(() => setNow(Date.now()), 5000)
@@ -212,7 +243,6 @@ export function ListenerDesk() {
       setEnded(false)
       setNote('')
       setStartedAt(Date.now())
-      // own the client (alias + lang + risk, local only in Phase 1)
       const stamp = new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
       const prev = lsGet<Owned[]>(`pb_clients_${LISTENER_ID}`, [])
       if (!prev.some((c) => c.alias === j.alias)) {
@@ -272,54 +302,756 @@ export function ListenerDesk() {
 
   const kindOf = (nickname: string) => (seen.includes(nickname) ? 'Returning' : 'First time')
 
+  const navItems: Array<[string, React.ComponentType<{ className?: string }>, string?]> = [
+    ['Desk', LayoutDashboard],
+    ['Analytics', BarChart3],
+    ['My clients', Users],
+    ['Schedule', Clock3],
+    ['Briefs', BookOpen, '2'],
+    ['Settings', Settings2],
+  ]
+
   return (
-    <main className="listener-shell">
-      <aside className={`sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        <div className="brand-row"><button className="brand-mark" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}><span>pb</span><div className="sidebar-label"><strong>PB Wellness</strong><small>Listener desk</small></div></button></div>
-        <div className="profile-card"><div className="avatar avatar-lilac">AR</div><div className="sidebar-label"><strong>Aarav R.</strong><small>Supervised listener</small></div><span className="online-dot" /></div>
-        <nav className="nav-list" aria-label="Main navigation">
-          {[['Desk', LayoutDashboard], ['Analytics', BarChart3], ['My clients', Users], ['Schedule', Clock3], ['Briefs', BookOpen]].map(([label, Icon]) => (
-            <button className={`nav-item ${activeNav === label ? 'nav-active' : ''}`} key={label as string} onClick={() => setActiveNav(label as string)} aria-label={label as string}><Icon /><span className="sidebar-label">{label as string}</span>{label === 'Briefs' && <b className="sidebar-label">2</b>}</button>
-          ))}
+    <div className="min-h-screen bg-[#F6F8FA] text-[#0A2540] flex">
+      {/* Clean White Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col border-r border-[#E2E8F0] bg-white transition-all duration-200 sticky top-0 h-screen ${
+          sidebarCollapsed ? 'w-18 px-2.5 py-5' : 'w-60 px-4 py-5'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((c) => !c)}
+          className="flex items-center gap-2.5 text-left mb-6"
+          aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+        >
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#0F5257] text-xs font-bold text-white">
+            PB
+          </span>
+          {!sidebarCollapsed && (
+            <span>
+              <strong className="block text-sm font-semibold leading-tight text-[#0A2540]">psycBridge</strong>
+              <span className="block text-[11px] text-[#64748B]">Listener Desk</span>
+            </span>
+          )}
+        </button>
+
+        {!sidebarCollapsed ? (
+          <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#0F5257] text-xs font-semibold text-white">
+              AR
+            </span>
+            <div className="min-w-0 flex-1">
+              <strong className="block truncate text-xs font-semibold text-[#0A2540]">Aarav R.</strong>
+              <span className="block text-[11px] text-[#64748B]">Supervised listener</span>
+            </div>
+            <span className="size-2 rounded-full bg-[#059669]" />
+          </div>
+        ) : (
+          <div className="mb-5 flex justify-center">
+            <span className="grid size-8 place-items-center rounded-full bg-[#0F5257] text-xs font-semibold text-white">AR</span>
+          </div>
+        )}
+
+        <nav className="flex-1 space-y-1" aria-label="Main navigation">
+          {navItems.map(([label, Icon, badge]) => {
+            const active = activeNav === label
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setActiveNav(label)}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[#F0FDFA] text-[#0F5257] font-semibold'
+                    : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0A2540]'
+                } ${sidebarCollapsed ? 'justify-center' : ''}`}
+              >
+                <Icon className="size-4 shrink-0" />
+                {!sidebarCollapsed && <span className="flex-1 text-left">{label}</span>}
+                {!sidebarCollapsed && badge && (
+                  <span className="rounded bg-[#0F5257] px-1.5 py-0.5 text-[10px] font-semibold text-white">{badge}</span>
+                )}
+              </button>
+            )
+          })}
         </nav>
-        <div className="sidebar-spacer" />
-        <div className="supervision-card"><div className="mini-icon"><ShieldCheck /></div><div className="sidebar-label"><strong>Supervision is on</strong><p>Ask for help anytime.</p></div><ChevronRight /></div>
-        <button className={`nav-item ${activeNav === 'Settings' ? 'nav-active' : ''}`} aria-label="Settings" onClick={() => setActiveNav('Settings')}><Settings2 /><span className="sidebar-label">Settings</span></button>
-        <div className="sidebar-footer"><span className="status-dot" /><span className="sidebar-label">All systems calm</span><span className="sidebar-label">v1 pilot</span></div>
+
+        {!sidebarCollapsed && (
+          <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
+            <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/60 p-3 text-xs">
+              <p className="flex items-center gap-1.5 font-semibold text-[#065F46]">
+                <ShieldCheck className="size-3.5 text-[#059669]" /> Supervision active
+              </p>
+              <p className="mt-1 text-[11px] text-[#047857]">Escalate high-risk cases immediately.</p>
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <Link href="/seeker" className="text-[#475569] hover:text-[#0A2540] no-underline">
+                Open Seeker Talk Now →
+              </Link>
+              <Link href="/admin" className="text-[#475569] hover:text-[#0A2540] no-underline">
+                Coordinator Console →
+              </Link>
+            </div>
+          </div>
+        )}
       </aside>
 
-      <section className="desk-content">
-        <header className="topbar"><div className="mobile-brand">PB Wellness</div><div className="breadcrumbs"><span>Listener desk</span><ChevronRight /><strong>{activeNav}</strong></div><div className="top-actions">{showSearch && <input className="top-search" aria-label="Search listener desk" placeholder="Search" autoFocus onChange={(event) => event.target.value && announce(`Searching for ${event.target.value}`)} />}<button className="icon-button" aria-label="Search" onClick={() => setShowSearch((open) => !open)}><Search /></button><button className="icon-button notification" aria-label="Notifications" onClick={() => announce('No new notifications')}><Bell /><i /></button><button className="top-avatar" aria-label="Toggle navigation" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>AR</button></div></header>
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Topbar */}
+        <header className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-white px-4 sm:px-6">
+          <div className="mx-auto flex h-15 max-w-6xl items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#64748B]">
+              <span className="font-semibold text-[#0A2540] md:hidden">psycBridge</span>
+              <span className="hidden md:inline">Listener Desk</span>
+              <ChevronRight className="size-3.5" />
+              <strong className="text-[#0A2540]">{activeNav}</strong>
+            </div>
 
-        {activeNav === 'Desk' ? <>
-          <div className="page-heading"><div><p className="eyebrow">WEDNESDAY, OCTOBER 15 <span className="live-pill"><i /> LIVE</span></p><h1>Your desk, at your pace.</h1><p className="subheading">A calm place to help someone feel a little less alone.</p></div><button className="help-button" onClick={() => announce('Help is available from your supervisor.') }><CircleHelp /> Need help?</button></div>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Link href="/professional/register" className="no-underline">
+                <span className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#0F5257] px-3 text-xs font-medium text-white hover:bg-[#0B3F43]">
+                  <ShieldCheck className="size-3.5" /> Register as Professional
+                </span>
+              </Link>
+              <Link href="/professional/dashboard" className="hidden sm:inline-flex h-8.5 items-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0A2540] hover:bg-[#F8FAFC] no-underline">
+                Clinician OS
+              </Link>
+              <Link href="/login" className="hidden sm:inline-block text-xs font-medium text-[#475569] hover:text-[#0A2540] no-underline">
+                Sign in
+              </Link>
 
-          <section className="availability-panel"><div className="availability-copy"><div className="pulse-icon"><Activity /></div><div><p className="eyebrow">YOUR STATUS</p><h2>{availability}</h2><span>{queueLabel}</span></div></div><div className="availability-options">{(['Available', 'Paused', 'Full'] as const).map((status) => <button key={status} className={availability === status ? `availability-option selected ${status.toLowerCase()}` : 'availability-option'} onClick={() => setAvailability(status)}>{status === 'Available' ? <span className="status-dot" /> : status === 'Paused' ? <Pause /> : <X />}{status}</button>)}</div></section>
-          {err && <p className="seeker-error">{err}</p>}
-
-          <div className="stats-row"><div className="stat-card"><div className="stat-icon purple"><Users /></div><div><span>Waiting now</span><strong>{queueLen}</strong><small>{onlineCount} listener(s) online</small></div></div><div className="stat-card"><div className="stat-icon green"><HeartHandshake /></div><div><span>Clients helped</span><strong>24</strong><small>this month</small></div></div><div className="stat-card"><div className="stat-icon gold"><Clock3 /></div><div><span>Active hours</span><strong>18h 40m</strong><small>this month</small></div></div><div className="stat-card"><div className="stat-icon blue"><Activity /></div><div><span>Current status</span><strong>{availability}</strong><small>{availability === 'Available' ? 'Visible to seekers' : 'Not taking cases'}</small></div></div></div>
-
-          <div className="content-grid"><section className="queue-card"><div className="card-heading"><div><div className="title-with-live"><h2>People waiting</h2><span className="tiny-live"><i /> LIVE</span></div><p>Priority is sorted for you. No manual picking.</p></div><div className="more-wrap"><button className="more-button" aria-label="More options" onClick={() => setShowMore((open) => !open)}><MoreHorizontal /></button>{showMore && <div className="more-menu"><button onClick={() => { setShowMore(false); announce('Queue is sorted by priority.') }}>Sort by priority</button><button onClick={() => { setShowMore(false); refreshQueue(); announce('Queue refreshed') }}>Refresh queue</button></div>}</div></div><div className="queue-list">{activeQueue.length === 0 && <div className="empty-queue" style={{ padding: 20 }}>Nobody waiting. Stay Available.</div>}{activeQueue.map((person, index) => <article className={`queue-item ${index === 0 ? 'priority-item' : ''}`} key={person.id}><div className="queue-number">{String(index + 1).padStart(2, '0')}</div><div className="queue-main"><div className="queue-title"><strong>{person.nickname}</strong><RiskBadge risk={person.risk} /><span className="kind-label">{kindOf(person.nickname)}</span></div><p>Greet in {person.lang === 'hi' ? 'Hindi' : 'English'} · waiting {timeAgo(person.created_at)}</p><div className="queue-meta"><span><Clock3 /> {timeAgo(person.created_at)} waiting</span><span><MessageCircle /> {person.lang}</span></div></div><button className="queue-accept" onClick={() => acceptCase(person.id)}>Accept</button></article>)}</div><div className="queue-footer"><span><span className="status-dot" /> Queue updates automatically</span><button onClick={() => { refreshQueue(); announce('Queue refreshed') }}>Refresh list</button></div></section>
-
-            <aside className="right-column"><section className="accept-card"><div className="accept-glow" /><div className="card-heading"><div><p className="eyebrow">NEXT UP</p><h2>{activeQueue[0]?.nickname ?? 'No one waiting'}</h2></div><span className="priority-label">Priority</span></div>{activeQueue[0] ? <><div className="greet-box"><Sparkles /><div><strong>Before you accept</strong><p>{kindOf(activeQueue[0].nickname)} · {activeQueue[0].lang} · {timeAgo(activeQueue[0].created_at)} wait</p></div></div><Button className="accept-button" onClick={acceptNext} disabled={!online}><HeartHandshake data-icon="inline-start" /> {online ? 'Accept next' : 'Go Available to accept'} <span>↵</span></Button><p className="accept-note">High-risk cases go to SOS flow — accept will refuse them by design.</p></> : <div className="empty-queue">You are all caught up.<br />Take a breather.</div>}</section><section className="clients-card"><div className="card-heading"><div><h2>My clients</h2><p>Your owned cases, kept private.</p></div><button className="text-button" onClick={() => setActiveNav('My clients')}>View all <ChevronRight /></button></div><div className="client-list">{directory.slice(0, 4).map((client) => <button className="client-row client-row-button" key={client.alias} onClick={() => setSelectedClient(client)} aria-label={`Open history for ${client.alias}`}><div className="avatar avatar-small">{client.alias.slice(0, 2)}</div><div className="client-info"><strong>{client.alias}</strong><span>{client.lang} · {client.time}</span></div><div className="client-risk"><RiskBadge risk={client.risk} /><small>{client.hop}</small></div></button>)}</div></section></aside>
+              {showSearch && (
+                <input
+                  className="h-8.5 w-36 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs text-[#0A2540] outline-none focus:border-[#0F5257]"
+                  placeholder="Search…"
+                  autoFocus
+                  onChange={(e) => e.target.value && announce(`Searching "${e.target.value}"`)}
+                />
+              )}
+              <button
+                type="button"
+                aria-label="Search"
+                onClick={() => setShowSearch((s) => !s)}
+                className="grid size-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+              >
+                <Search className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Notifications"
+                onClick={() => announce('No new notifications')}
+                className="grid size-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+              >
+                <Bell className="size-4" />
+              </button>
+            </div>
           </div>
-          <div className="bottom-note"><ShieldCheck /> <span><strong>Listener, not doctor.</strong> No diagnosis or medication advice here.</span><button onClick={() => announce('Boundaries: listen, do not diagnose, and escalate safety concerns.')}>Read boundaries</button></div>
-        </> : activeNav === 'My clients' ? <section className="analytics-page clients-page"><div className="page-heading"><div><p className="eyebrow">YOUR CASELOAD</p><h1>My clients</h1><p className="subheading">Open a client to review their supervised listening history and current care context.</p></div><div className="period-chip">19 active cases <Users /></div></div><div className="client-directory">{directory.map((client) => <button className="directory-client" key={client.alias} onClick={() => setSelectedClient(client)}><div className="avatar avatar-small">{client.alias.slice(0, 2)}</div><div><strong>{client.alias}</strong><span>{client.lang} · Last seen {client.lastSeen}</span><small>{client.summary}</small></div><div className="directory-meta"><RiskBadge risk={client.risk} /><span>{client.sessions} sessions</span><ChevronRight /></div></button>)}</div></section> : activeNav === 'Analytics' ? <section className="analytics-page"><div className="page-heading"><div><p className="eyebrow">WEEKLY PULSE</p><h1>Your listening, in focus.</h1><p className="subheading">A quieter view of conversations, follow-through, and support signals.</p></div><div className="period-chip">Oct 9–15 <ChevronRight /></div></div><div className="stats-row"><div className="stat-card"><div className="stat-icon purple"><HeartHandshake /></div><div><span>Listening hours</span><strong>18.5</strong><small><span className="trend-up">+12%</span> from last week</small></div></div><div className="stat-card"><div className="stat-icon green"><Users /></div><div><span>Conversations held</span><strong>31</strong><small>9 returning listeners</small></div></div><div className="stat-card"><div className="stat-icon gold"><ShieldCheck /></div><div><span>Follow-ups closed</span><strong>11</strong><small>89% completed on time</small></div></div></div><div className="analytics-grid"><section className="queue-card impact-card"><div className="card-heading"><div><h2>Support activity</h2><p>Your completed listening sessions by week.</p></div><BarChart3 /></div><div className="bar-chart" aria-label="Support activity chart"><div className="bar-group"><span style={{ height: '42%' }} /><small>W1</small></div><div className="bar-group"><span style={{ height: '65%' }} /><small>W2</small></div><div className="bar-group"><span style={{ height: '53%' }} /><small>W3</small></div><div className="bar-group"><span style={{ height: '82%' }} /><small>W4</small></div></div></section><section className="queue-card handoff-card"><div className="card-heading"><div><h2>With psychologists</h2><p>Recent collaboration and next steps.</p></div></div><div className="handoff-row"><div className="avatar avatar-small">DN</div><div><strong>Dr. Nisha Mehta</strong><span>3 cases reviewed · Today</span></div><RiskBadge risk="High" /></div><div className="handoff-row"><div className="avatar avatar-small">DK</div><div><strong>Dr. Kabir Shah</strong><span>2 cases reviewed · Yesterday</span></div><RiskBadge risk="Medium" /></div><div className="handoff-row"><div className="avatar avatar-small">SC</div><div><strong>Supervision circle</strong><span>Weekly reflection · Monday</span></div><RiskBadge risk="Low" /></div></section></div><div className="bottom-note"><ShieldCheck /> <span><strong>Your notes stay private.</strong> Analytics show patterns, never conversation content.</span><button>Privacy details</button></div></section> : <div className="placeholder-page"><div className="placeholder-icon"><BookOpen /></div><h2>{activeNav}</h2><p>This part of the desk is ready for the next pilot step.</p><Button variant="outline" onClick={() => setActiveNav('Desk')}>Back to desk</Button></div>}
-      {activeNav === 'Analytics' && <section className="queue-card analytics-detail-card"><div className="card-heading"><div><h2>Case health overview</h2><p>Support signals from this week&apos;s conversations and follow-up notes.</p></div><ShieldCheck /></div><div className="health-grid"><div><span className="health-number critical">2</span><strong>Escalated</strong><small>Needs psychologist review</small></div><div><span className="health-number watch">6</span><strong>Check-in due</strong><small>Follow-up within 48 hours</small></div><div><span className="health-number steady">12</span><strong>Steady</strong><small>Continuing listener support</small></div></div><div className="diagnosis-list"><div className="diagnosis-row"><span>Sleep disruption</span><b>8 cases</b><i><em style={{ width: '78%' }} /></i></div><div className="diagnosis-row"><span>Exam or work pressure</span><b>6 cases</b><i><em style={{ width: '61%' }} /></i></div><div className="diagnosis-row"><span>Loneliness and isolation</span><b>5 cases</b><i><em style={{ width: '49%' }} /></i></div></div></section>}
+        </header>
 
-      {activeNav === 'Schedule' && <section className="analytics-page schedule-page"><div className="page-heading"><div><p className="eyebrow">YOUR WEEK</p><h1>Schedule</h1><p className="subheading">Keep listening balanced with supervision, breaks, and follow-ups.</p></div><div className="period-chip">Wednesday, Oct 15 <Clock3 /></div></div><div className="schedule-layout"><section className="queue-card"><div className="card-heading"><div><h2>Today</h2><p>Three moments on your desk.</p></div><span className="schedule-count">3 planned</span></div><div className="schedule-list"><div className="schedule-item schedule-active"><div className="schedule-time"><strong>09:30</strong><span>AM</span></div><div className="schedule-marker"><span /></div><div className="schedule-copy"><strong>Listener desk open</strong><p>Available for new conversations · 2 hours</p></div><span className="schedule-priority priority-low">Open</span></div><div className="schedule-item"><div className="schedule-time"><strong>12:30</strong><span>PM</span></div><div className="schedule-marker"><span /></div><div className="schedule-copy"><strong>Break and reset</strong><p>Step away, hydrate, and check your energy.</p></div><span className="schedule-priority priority-medium">Medium</span><span className="schedule-muted">30 min</span></div><div className="schedule-item"><div className="schedule-time"><strong>04:00</strong><span>PM</span></div><div className="schedule-marker"><span /></div><div className="schedule-copy"><strong>Supervision with Dr. Mehta</strong><p>Review 2 handoffs and MangoRiver&apos;s next step.</p></div><span className="schedule-priority priority-high">High</span><span className="schedule-muted">45 min</span></div></div></section><aside className="schedule-side"><section className="accept-card"><div className="card-heading"><div><p className="eyebrow">UP NEXT</p><h2>Supervision review</h2></div><ShieldCheck /></div><button className="text-button" onClick={() => announce('Supervision review added to your focus list')}>Add to focus list <ChevronRight /></button><p className="schedule-side-copy">Bring the critical case notes and any safety questions from this week.</p><button className="text-button">View preparation <ChevronRight /></button></section><section className="queue-card week-card"><div className="card-heading"><div><h2>This week</h2><p>A gentle pace is a safe pace.</p></div></div><div className="week-stats"><div><strong>14</strong><span>hours listening</span></div><div><strong>2</strong><span>supervisions</span></div></div></section></aside></div></section>}
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 space-y-6">
+          {/* Mobile Section Pills */}
+          <div className="flex flex-wrap gap-1.5 md:hidden">
+            {navItems.map(([label]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setActiveNav(label)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                  activeNav === label
+                    ? 'border-[#0F5257] bg-[#0F5257] text-white'
+                    : 'border-[#CBD5E1] bg-white text-[#334155]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-      {activeNav === 'Settings' && <section className="analytics-page settings-page"><div className="page-heading"><div><p className="eyebrow">PREFERENCES</p><h1>Settings</h1><p className="subheading">Keep your listener desk comfortable and private.</p></div></div><div className="settings-grid"><button className="setting-card" onClick={() => announce('Notifications are turned on')}><Bell /><span><strong>Notifications</strong><small>Alerts are enabled for important handoffs.</small></span><b>On</b></button><button className="setting-card" onClick={() => announce('Privacy settings are already protected')}><ShieldCheck /><span><strong>Privacy</strong><small>Notes stay private to your supervised workspace.</small></span><b>Protected</b></button><button className="setting-card" onClick={() => announce('Appearance follows your device theme')}><Activity /><span><strong>Appearance</strong><small>Dark mode is active for this desk.</small></span><b>Dark</b></button></div></section>}
+          {activeNav === 'Desk' && (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 font-pro-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+                    <span className="size-2 rounded-full bg-[#059669]" /> Live Pilot Queue
+                  </p>
+                  <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0A2540]">
+                    Your desk, at your pace.
+                  </h1>
+                  <p className="mt-1 text-sm text-[#475569]">
+                    Priority-sorted talk requests during nightly Talk Hours (7–11 PM IST).
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Link href="/seeker" className="no-underline">
+                    <button
+                      type="button"
+                      className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0A2540] hover:bg-[#F8FAFC]"
+                    >
+                      Seeker View
+                    </button>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => announce('Supervisor escalation is available 24/7 during shifts.')}
+                    className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                  >
+                    Need help?
+                  </button>
+                </div>
+              </div>
 
-      {activeNav === 'Briefs' && <section className="analytics-page briefs-page"><div className="page-heading"><div><p className="eyebrow">SUPERVISION NOTES</p><h1>Briefs for safer listening.</h1><p className="subheading">Practical guidance for the moments that need a steadier response.</p></div><div className="period-chip">2 unread <BookOpen /></div></div><div className="brief-list"><article className="brief-card brief-urgent"><span className="brief-tag">URGENT · 2 UNREAD</span><h2>When a case feels critical</h2><p>Use the safety check, stay present, and request a psychologist handoff. Listeners do not diagnose or provide treatment plans.</p><div className="brief-footer"><span>Updated today · 4 min read</span><button className="text-button" onClick={() => announce('Brief opened: safety check and psychologist handoff')}>Read brief <ChevronRight /></button></div></article><article className="brief-card"><span className="brief-tag">NEW THIS WEEK</span><h2>Reflective listening prompts</h2><p>Simple prompts for slowing down, validating feelings, and helping someone name what they need next.</p><div className="brief-footer"><span>For every conversation</span><button className="text-button" onClick={() => announce('Brief opened for reading')}>Open brief <ChevronRight /></button></div></article><article className="brief-card"><span className="brief-tag">SUPERVISION TOOLKIT</span><h2>Handoff checklist</h2><p>Capture what was heard, what should change, and why a psychologist should review the case next.</p><div className="brief-footer"><span>Private workflow guide</span><button className="text-button" onClick={() => announce('Brief opened for reading')}>Open brief <ChevronRight /></button></div></article></div></section>}
+              {/* Availability Switcher */}
+              <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`grid size-10 place-items-center rounded-lg ${
+                      availability === 'Available'
+                        ? 'bg-[#ECFDF5] text-[#059669]'
+                        : availability === 'Paused'
+                          ? 'bg-[#FFFBEB] text-[#B45309]'
+                          : 'bg-[#FEF2F2] text-[#DC2626]'
+                    }`}
+                  >
+                    <Activity className="size-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Your status</p>
+                    <h2 className="text-base font-semibold text-[#0A2540]">{availability}</h2>
+                    <p className="text-xs text-[#64748B]">{queueLabel}</p>
+                  </div>
+                </div>
 
-        {notice && <div className="desk-notice" role="status">{notice}</div>}
-      </section>
+                <div className="flex gap-2">
+                  {(['Available', 'Paused', 'Full'] as const).map((st) => {
+                    const active = availability === st
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setAvailability(st)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors ${
+                          active
+                            ? st === 'Available'
+                              ? 'border-[#0F5257] bg-[#0F5257] text-white'
+                              : st === 'Paused'
+                                ? 'border-[#D97706] bg-[#FFFBEB] text-[#B45309]'
+                                : 'border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]'
+                            : 'border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        {st === 'Available' ? (
+                          <span className={`size-2 rounded-full ${active ? 'bg-white' : 'bg-[#059669]'}`} />
+                        ) : st === 'Paused' ? (
+                          <Pause className="size-3.5" />
+                        ) : (
+                          <X className="size-3.5" />
+                        )}
+                        {st}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
 
-      {selectedClient && <div className="session-overlay" role="dialog" aria-modal="true" aria-label={`History for ${selectedClient.alias}`}><div className="client-history-panel"><button className="close-session" onClick={() => setSelectedClient(null)} aria-label="Close client history"><X /></button><div className="session-person"><div className="avatar avatar-large">{selectedClient.alias.slice(0, 2)}</div><div><p className="eyebrow">CLIENT HISTORY</p><h2>{selectedClient.alias}</h2><p>{selectedClient.lang} · <RiskBadge risk={selectedClient.risk} /></p></div></div><div className="history-summary"><div><span>Case health</span><strong>{selectedClient.risk}</strong></div><div><span>Sessions</span><strong>{selectedClient.sessions}</strong></div><div><span>Diagnosis context</span><strong>{selectedClient.diagnosis}</strong></div></div><p className="history-description">{selectedClient.summary}</p><div className="history-timeline">{selectedClient.history.map((item, index) => <div className="history-event" key={item}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{item}</strong><small>{index === 0 ? selectedClient.lastSeen : 'Previous case note'}</small></div></div>)}</div><div className="bottom-note"><ShieldCheck /><span><strong>Confidential case view.</strong> Clinical decisions stay with the psychologist.</span></div></div></div>}
+              {err && (
+                <div className="flex items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{err} (Backend API: port 3000)</span>
+                </div>
+              )}
 
-      {session && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Active listening session"><div className="session-panel"><div className="session-top"><button className="close-session" onClick={closeSession} aria-label="Close session"><X /></button><div className="session-state"><span className="status-dot" /> Session live</div><span className="session-timer">{minsLeft <= 2 ? 'Wrapping up…' : `${minsLeft.toFixed(0)}`} <small>{minsLeft <= 2 ? `${minsLeft.toFixed(0)} left` : 'min left'}</small></span></div><div className="session-person"><div className="avatar avatar-large">{session.alias.slice(0, 2)}</div><div><p className="eyebrow">ANONYMOUS SESSION</p><h2>{session.alias}</h2><p>{session.lang} · {session.kind} · <RiskBadge risk={session.risk} /></p></div></div><div className="session-safety"><ShieldCheck /><span>Private by default. No names, photos, or phone numbers.</span></div><div className="chat-area"><div className="chat-time">Live · poll every 2s</div>{messages.length === 0 && <div className="chat-time">No messages yet — greet gently.</div>}{minsLeft <= 2 && !ended && <div className="chat-time">Wrap: “We have 2 min left. One small step for tomorrow?”</div>}{messages.map((m) => <div key={m.id} className={`bubble ${m.sender === 'listener' ? 'bubble-me' : 'bubble-them'}`}>{m.body}</div>)}{ended && <div className="ended-note"><Check /> Session ended. Add a private note below.</div>}</div>{ended ? <div className="wrap-area"><label htmlFor="private-note">Private end-note <span>Only visible to you</span></label><textarea id="private-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="What would be useful to remember?" /><div className="wrap-actions"><Button variant="outline" onClick={closeSession}>Close case</Button><Button onClick={closeSession}>Save & close</Button></div></div> : <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}><button type="button" aria-label="Voice message"><Phone /></button><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a gentle reply..." maxLength={2000} /><button className="send-button" type="submit" aria-label="Send"><ChevronRight /></button></form>}<div className="session-footer"><span><ShieldCheck /> Listener, not doctor</span>{!ended && <Button variant="outline" onClick={endSession}>End session</Button>}</div></div></div>}
-    </main>
+              {/* Metrics Row */}
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <span className="text-xs text-[#64748B]">Waiting now</span>
+                  <strong className="font-pro-mono mt-1.5 block text-2xl font-semibold text-[#0A2540]">{queueLen}</strong>
+                  <span className="text-xs text-[#64748B]">{onlineCount} listener(s) online</span>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <span className="text-xs text-[#64748B]">Clients helped</span>
+                  <strong className="font-pro-mono mt-1.5 block text-2xl font-semibold text-[#0A2540]">24</strong>
+                  <span className="text-xs text-[#64748B]">this month</span>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <span className="text-xs text-[#64748B]">Active hours</span>
+                  <strong className="font-pro-mono mt-1.5 block text-2xl font-semibold text-[#0A2540]">18h 40m</strong>
+                  <span className="text-xs text-[#64748B]">this month</span>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <span className="text-xs text-[#64748B]">Current status</span>
+                  <strong className="mt-1.5 block text-lg font-semibold text-[#0A2540]">{availability}</strong>
+                  <span className="text-xs text-[#64748B]">{online ? 'Visible to seekers' : 'Not accepting cases'}</span>
+                </div>
+              </div>
+
+              {/* Queue + Next Up / Clients */}
+              <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] items-start">
+                <section className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#0A2540]">People waiting</h2>
+                      <p className="text-xs text-[#64748B]">Priority-sorted automatically (risk, wait duration).</p>
+                    </div>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        aria-label="More options"
+                        onClick={() => setShowMore((o) => !o)}
+                        className="grid size-8 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </button>
+                      {showMore && (
+                        <div className="absolute right-0 top-9 z-20 w-40 rounded-lg border border-[#E2E8F0] bg-white p-1 shadow-md text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMore(false)
+                              announce('Sorted by priority.')
+                            }}
+                            className="block w-full rounded px-2.5 py-1.5 text-left text-[#334155] hover:bg-[#F8FAFC]"
+                          >
+                            Sort by priority
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMore(false)
+                              refreshQueue()
+                              announce('Queue refreshed.')
+                            }}
+                            className="block w-full rounded px-2.5 py-1.5 text-left text-[#334155] hover:bg-[#F8FAFC]"
+                          >
+                            Refresh queue
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {activeQueue.length === 0 ? (
+                    <div className="px-5 py-10 text-center text-sm text-[#64748B]">
+                      Nobody waiting right now. Stay Available to pick up the next case.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E2E8F0]">
+                      {activeQueue.map((person, index) => (
+                        <article key={person.id} className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-[#F8FAFC]">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="font-pro-mono text-xs text-[#94A3B8]">{String(index + 1).padStart(2, '0')}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <strong className="text-sm font-semibold text-[#0A2540]">{person.nickname}</strong>
+                                <RiskBadge risk={person.risk} />
+                                <span className="text-[11px] text-[#64748B]">{kindOf(person.nickname)}</span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-[#64748B]">
+                                Greet in {person.lang === 'hi' ? 'Hindi' : 'English'} · waiting {timeAgo(person.created_at)}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => acceptCase(person.id)}
+                            className="shrink-0 rounded-lg bg-[#0F5257] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B3F43]"
+                          >
+                            Accept
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3 text-xs text-[#64748B]">
+                    <span>Auto-refreshing every 5s</span>
+                    <button type="button" onClick={refreshQueue} className="font-semibold text-[#0F5257] hover:underline">
+                      Refresh now
+                    </button>
+                  </div>
+                </section>
+
+                <aside className="space-y-6">
+                  <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-pro-mono text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Next Up</p>
+                        <h2 className="text-lg font-semibold text-[#0A2540]">{activeQueue[0]?.nickname ?? 'No one waiting'}</h2>
+                      </div>
+                      <span className="rounded bg-[#F0FDFA] px-2 py-0.5 text-[11px] font-semibold text-[#0F5257]">Priority</span>
+                    </div>
+
+                    {activeQueue[0] ? (
+                      <>
+                        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#475569]">
+                          <strong className="block text-[#0A2540]">Before you accept</strong>
+                          <span className="mt-0.5 block">
+                            {kindOf(activeQueue[0].nickname)} · {activeQueue[0].lang} · waiting {timeAgo(activeQueue[0].created_at)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={acceptNext}
+                          disabled={!online}
+                          className="inline-flex h-10.5 w-full items-center justify-center gap-2 rounded-lg bg-[#0F5257] text-sm font-medium text-white hover:bg-[#0B3F43] disabled:opacity-50"
+                        >
+                          <HeartHandshake className="size-4" />
+                          {online ? 'Accept next' : 'Go Available to accept'}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
+                        You are caught up. Keep status Available for walk-ins.
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                    <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+                      <div>
+                        <h2 className="text-sm font-semibold text-[#0A2540]">My clients</h2>
+                        <p className="text-xs text-[#64748B]">Owned cases, alias-only.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav('My clients')}
+                        className="text-xs font-semibold text-[#0F5257] hover:underline"
+                      >
+                        View all →
+                      </button>
+                    </div>
+                    <div className="divide-y divide-[#E2E8F0]">
+                      {directory.slice(0, 4).map((client) => (
+                        <button
+                          key={client.alias}
+                          type="button"
+                          onClick={() => setSelectedClient(client)}
+                          className="flex w-full items-center justify-between py-3 text-left hover:bg-[#F8FAFC] px-1 rounded"
+                        >
+                          <div>
+                            <strong className="block text-xs font-semibold text-[#0A2540]">{client.alias}</strong>
+                            <span className="text-[11px] text-[#64748B]">
+                              {client.lang} · {client.time}
+                            </span>
+                          </div>
+                          <RiskBadge risk={client.risk} />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                </aside>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#475569]">
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-[#059669]" />
+                  <strong>Listener boundaries:</strong> Support and escalate safety risks; no medical diagnosis or prescribing.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => announce('Boundaries: listen without diagnosing and escalate safety risks.')}
+                  className="font-semibold text-[#0F5257] hover:underline"
+                >
+                  Read boundaries
+                </button>
+              </div>
+            </>
+          )}
+
+          {activeNav === 'My clients' && (
+            <section className="space-y-4">
+              <div className="flex items-end justify-between">
+                <div>
+                  <h1 className="text-2xl font-semibold text-[#0A2540]">My clients ({directory.length})</h1>
+                  <p className="text-sm text-[#475569]">Supervised caseload history — alias-protected.</p>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {directory.map((c) => (
+                  <button
+                    key={c.alias}
+                    type="button"
+                    onClick={() => setSelectedClient(c)}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-5 text-left hover:border-[#94A3B8]"
+                  >
+                    <div>
+                      <strong className="text-sm font-semibold text-[#0A2540]">{c.alias}</strong>
+                      <p className="mt-0.5 text-xs text-[#64748B]">
+                        {c.lang} · {c.lastSeen}
+                      </p>
+                      <p className="mt-2 text-xs text-[#475569]">{c.summary}</p>
+                    </div>
+                    <RiskBadge risk={c.risk} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {activeNav === 'Analytics' && (
+            <section className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-semibold text-[#0A2540]">Weekly listening pulse</h1>
+                <p className="text-sm text-[#475569]">Conversations held, hours logged, and follow-up handoffs.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                  <span className="text-xs text-[#64748B]">Listening hours</span>
+                  <strong className="font-pro-mono mt-1 block text-2xl font-semibold text-[#0A2540]">18.5</strong>
+                  <span className="text-xs text-[#059669]">+12% from last week</span>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                  <span className="text-xs text-[#64748B]">Conversations held</span>
+                  <strong className="font-pro-mono mt-1 block text-2xl font-semibold text-[#0A2540]">31</strong>
+                  <span className="text-xs text-[#64748B]">9 returning seekers</span>
+                </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+                  <span className="text-xs text-[#64748B]">Follow-ups closed</span>
+                  <strong className="font-pro-mono mt-1 block text-2xl font-semibold text-[#0A2540]">11</strong>
+                  <span className="text-xs text-[#64748B]">89% completed on time</span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {activeNav === 'Schedule' && (
+            <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+              <h1 className="text-xl font-semibold text-[#0A2540]">Today&apos;s shift schedule</h1>
+              <div className="divide-y divide-[#E2E8F0]">
+                {[
+                  { time: '09:30 AM', title: 'Listener desk shift', detail: 'Available for Talk Now queue · 2 hrs' },
+                  { time: '12:30 PM', title: 'Decompression break', detail: '30 min recovery window' },
+                  { time: '04:00 PM', title: 'Supervision check-in with Dr. Mehta', detail: 'Review escalated cases · 45 min' },
+                ].map((item) => (
+                  <div key={item.time} className="flex items-center justify-between py-3.5">
+                    <div>
+                      <strong className="block text-sm font-medium text-[#0A2540]">{item.title}</strong>
+                      <span className="text-xs text-[#64748B]">{item.detail}</span>
+                    </div>
+                    <span className="font-pro-mono text-xs font-medium text-[#0F5257]">{item.time}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {activeNav === 'Briefs' && (
+            <section className="grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  tag: 'Urgent',
+                  title: 'When a case feels critical',
+                  body: 'Run the safety check, stay grounded, and trigger a clinical handoff immediately.',
+                },
+                {
+                  tag: 'Toolkit',
+                  title: 'Reflective listening prompts',
+                  body: 'Validate distress without rushing toward premature advice.',
+                },
+                {
+                  tag: 'Circle Handoff',
+                  title: 'Writing clean referral briefs',
+                  body: 'Summarize triggers and support goals cleanly so clients never repeat their story.',
+                },
+              ].map((b) => (
+                <article key={b.title} className="rounded-xl border border-[#E2E8F0] bg-white p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <span className="rounded bg-[#F0FDFA] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#0F5257]">
+                      {b.tag}
+                    </span>
+                    <h2 className="mt-2.5 text-sm font-semibold text-[#0A2540]">{b.title}</h2>
+                    <p className="mt-1 text-xs leading-relaxed text-[#475569]">{b.body}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => announce(`Opened "${b.title}"`)}
+                    className="text-left text-xs font-semibold text-[#0F5257] hover:underline"
+                  >
+                    Read brief →
+                  </button>
+                </article>
+              ))}
+            </section>
+          )}
+
+          {activeNav === 'Settings' && (
+            <section className="grid gap-4 sm:grid-cols-3">
+              {[
+                { title: 'Notifications', sub: 'Shift and handoff alerts enabled', state: 'On' },
+                { title: 'Privacy mode', sub: 'Alias-only workspace enforced', state: 'Protected' },
+                { title: 'Theme', sub: 'High-contrast clinical light UI', state: 'Light' },
+              ].map((s) => (
+                <button
+                  key={s.title}
+                  type="button"
+                  onClick={() => announce(`${s.title}: ${s.state}`)}
+                  className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-left hover:border-[#94A3B8]"
+                >
+                  <div className="flex items-center justify-between">
+                    <strong className="text-sm font-semibold text-[#0A2540]">{s.title}</strong>
+                    <span className="text-xs font-semibold text-[#059669]">{s.state}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#64748B]">{s.sub}</p>
+                </button>
+              ))}
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Notice Toast */}
+      {notice && (
+        <div
+          className="fixed bottom-5 right-5 z-40 rounded-lg border border-[#0F5257] bg-white px-4 py-2.5 text-xs font-medium text-[#0A2540] shadow-lg"
+          role="status"
+        >
+          {notice}
+        </div>
+      )}
+
+      {/* Client History Modal */}
+      {selectedClient && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="font-pro-mono text-[11px] uppercase tracking-wider text-[#64748B]">Client History</p>
+                <h2 className="mt-0.5 text-xl font-semibold text-[#0A2540]">{selectedClient.alias}</h2>
+                <p className="mt-1 text-xs text-[#64748B] flex items-center gap-2">
+                  {selectedClient.lang} <RiskBadge risk={selectedClient.risk} />
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedClient(null)}
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-sm text-[#334155]">{selectedClient.summary}</p>
+            <div className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+              {selectedClient.history.map((h, i) => (
+                <div key={h} className="flex items-center gap-3 px-4 py-2.5 text-xs">
+                  <span className="font-pro-mono text-[#0F5257]">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="font-medium text-[#0A2540]">{h}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Listening Session Modal */}
+      {session && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#059669]">
+                <span className="size-2 rounded-full bg-[#059669]" /> Live Session · {session.alias} ({session.lang})
+              </div>
+              <span className="font-pro-mono text-sm font-semibold text-[#0A2540]">{minsLeft.toFixed(0)}m left</span>
+            </div>
+
+            <div className="flex h-72 flex-col gap-2.5 overflow-y-auto bg-[#F8FAFC] p-4">
+              {messages.length === 0 && (
+                <p className="my-auto text-center text-xs text-[#64748B]">No messages yet — greet gently.</p>
+              )}
+              {minsLeft <= 2 && !ended && (
+                <p className="rounded-md bg-[#FFFBEB] px-3 py-1.5 text-center text-xs text-[#B45309]">
+                  Wrap nudge: &ldquo;We have 2 min left. One small step for tomorrow?&rdquo;
+                </p>
+              )}
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`max-w-[78%] rounded-xl px-3.5 py-2 text-sm ${
+                    m.sender === 'listener'
+                      ? 'self-end bg-[#0F5257] text-white'
+                      : 'self-start border border-[#E2E8F0] bg-white text-[#0A2540]'
+                  }`}
+                >
+                  {m.body}
+                </div>
+              ))}
+            </div>
+
+            {ended ? (
+              <div className="border-t border-[#E2E8F0] p-4 space-y-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#059669]">
+                  <Check className="size-4" /> Session ended. Optional private end-note:
+                </p>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Stored locally in your browser…"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white p-2.5 text-xs outline-none focus:border-[#0F5257]"
+                  rows={3}
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={closeSession}
+                    className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-xs font-medium text-[#334155]"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeSession}
+                    className="h-9 rounded-lg bg-[#0F5257] px-4 text-xs font-medium text-white"
+                  >
+                    Save &amp; close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="border-t border-[#E2E8F0] p-4 space-y-3">
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    send()
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label="Audio status"
+                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[#CBD5E1] bg-white text-[#475569]"
+                  >
+                    <Phone className="size-4" />
+                  </button>
+                  <input
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder="Write a supportive reply…"
+                    maxLength={2000}
+                    className="h-10 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm outline-none focus:border-[#0F5257]"
+                  />
+                  <button
+                    type="submit"
+                    className="h-10 rounded-lg bg-[#0F5257] px-4 text-xs font-medium text-white hover:bg-[#0B3F43]"
+                  >
+                    Send
+                  </button>
+                </form>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#64748B]">Listener, not doctor — no diagnosis/Rx</span>
+                  <button
+                    type="button"
+                    onClick={endSession}
+                    className="font-semibold text-[#DC2626] hover:underline"
+                  >
+                    End session
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

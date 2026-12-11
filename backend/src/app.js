@@ -1,15 +1,19 @@
 import express from 'express';
-import env from './config/env.js'
+import cors from 'cors';
+import env from './config/env.js';
 import health from './core/health.js';
 import { initRedis, shutdownRedis } from './core/redisManager.js';
 import { initPostgres, shutdownPostgres } from './core/pgManager.js';
 import { SocketClient } from './core/socket/manager.js';
 import { MESSAGE_TYPES } from './core/socket/protocol.js';
 import logger from './utils/logger.js';
-
-const app = express();
 import auth from './routes/auth.routes.js';
 import avatarRoutes from './routes/avatar.routes.js';
+import { createProfessionalsRouter } from './modules/professionals/routes.js';
+import { createCorsOptions, securityHeadersMiddleware } from './modules/professionals/middleware.js';
+
+const app = express();
+app.disable('x-powered-by');
 
 const PORT = Number(env.PORT || 3000);
 const HOST = env.HOST || "localhost";
@@ -20,10 +24,13 @@ let socketClient = null;
 let serverInstance = null;
 let isShuttingDown = false;
 
-app.use(express.json());
+app.use(securityHeadersMiddleware);
+app.use(cors(createCorsOptions(env)));
+app.use(express.json({ limit: '64kb' }));
 app.use(`${API_PREFIX}/avatars`, express.static('storage/processed'));
 app.use(`${API_PREFIX}/avatars`, avatarRoutes);
 app.use(`${API_PREFIX}/auth`, auth);
+app.use(`${API_PREFIX}/api/v1/professionals`, createProfessionalsRouter());
 
 app.get(`/`, (req, res) => {
   console.log("there is a get request")
@@ -64,24 +71,35 @@ app.get(`${API_PREFIX}/workers/status`, (req, res) => {
   });
 })
 
-app.post(`/`,(req,res)=>{
-    res.json(
-      {message:`data received successfully`,
-        recivedData:req.body
-      }
-    )
-});
-
 // 404 handler for unmatched routes
 app.use((req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } });
 });
 
-// Central error handler (e.g. multer fileFilter errors)
+// Central error handler (never leaks stack traces)
 app.use((err, req, res, _next) => {
   if (err) {
-    const status = err.status || err.statusCode || 400;
-    return res.status(status).json({ success: false, error: { code: err.code || 'BAD_REQUEST', message: err.message } });
+    if (err.code === 'CORS_ORIGIN_DENIED') {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'CORS_ORIGIN_DENIED', message: err.message },
+      });
+    }
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_JSON', message: 'Request body contains invalid JSON.' },
+      });
+    }
+    const status = err.statusCode || err.status || 500;
+    const isServerErr = status >= 500;
+    return res.status(status).json({
+      success: false,
+      error: {
+        code: err.code || (isServerErr ? 'INTERNAL_ERROR' : 'BAD_REQUEST'),
+        message: isServerErr && env.NODE_ENV === 'production' ? 'An unexpected server error occurred.' : err.message,
+      },
+    });
   }
 });
 

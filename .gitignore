@@ -1,3 +1,7 @@
 .env
+.env.local
+backend/src/config/.env
+backend/storage/
+web/.env.local
 node_modules/
 dist/

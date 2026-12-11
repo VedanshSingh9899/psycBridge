@@ -31,10 +31,44 @@ export default {
   SMTP_PORT: Number(process.env.SMTP_PORT) || 465,
 
   JWT_SECRET: process.env.JWT_SECRET || 'your_jwt_secret_key',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '1h',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '15m',
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  ONBOARDING_TOKEN_EXPIRES_IN: process.env.ONBOARDING_TOKEN_EXPIRES_IN || '2h',
 
-  OTP_EXPIRATION: Number(process.env.OTP_EXPIRATION) || 300,
+  // Cryptography & cookie security (REQUIRED in production)
+  OTP_HMAC_SECRET: process.env.OTP_HMAC_SECRET || '',
+  PII_ENCRYPTION_KEY: process.env.PII_ENCRYPTION_KEY || '',
+  COOKIE_SECURE: process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
+  CORS_ALLOWED_ORIGINS: (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3001,http://localhost:5173')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+
+  // OTP rules & delivery providers
+  OTP_EXPIRATION: Number(process.env.OTP_EXPIRATION) || 600,
+  OTP_MAX_ATTEMPTS: Number(process.env.OTP_MAX_ATTEMPTS) || 5,
+  OTP_MAX_SENDS_PER_HOUR: Number(process.env.OTP_MAX_SENDS_PER_HOUR) || 5,
+  OTP_RESEND_COOLDOWN_SEC: Number(process.env.OTP_RESEND_COOLDOWN_SEC) || 30,
+  // Echo dev OTP in response ONLY in non-production when explicitly enabled
+  OTP_DEV_ECHO: process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_ECHO === 'true',
+  EMAIL_FROM: process.env.EMAIL_FROM || '"psycBridge" <no-reply@psycbridge.in>',
+  SMS_PROVIDER: (process.env.SMS_PROVIDER || 'none').toLowerCase(), // none | msg91 | twilio
+  MSG91_AUTH_KEY: process.env.MSG91_AUTH_KEY || '',
+  MSG91_TEMPLATE_ID: process.env.MSG91_TEMPLATE_ID || '',
+  TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID || '',
+  TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN || '',
+  TWILIO_FROM_NUMBER: process.env.TWILIO_FROM_NUMBER || '',
+
+  // KYC document storage & worker (local disk now, swap STORAGE_PROVIDER=s3 for cloud)
+  STORAGE_PROVIDER: (process.env.STORAGE_PROVIDER || 'local').toLowerCase(), // local | s3
+  KYC_STORAGE_DIR: process.env.KYC_STORAGE_DIR
+    ? path.resolve(import.meta.dirname, '..', '..', process.env.KYC_STORAGE_DIR)
+    : path.resolve(import.meta.dirname, '..', '..', 'storage', 'kyc'),
+  KYC_WORKER_MODE: (process.env.KYC_WORKER_MODE || 'inline').toLowerCase(), // inline | queue
+  S3_BUCKET: process.env.S3_BUCKET || 'local-kyc-vault',
+  S3_REGION: process.env.S3_REGION || 'ap-south-1',
+  S3_KMS_KEY_ID: process.env.S3_KMS_KEY_ID || '',
+  POLICY_VERSION: process.env.POLICY_VERSION || '2026-01',
 
   // ---- Google OAuth (space reserved) ----
   // Set CLIENT_ID/CLIENT_SECRET + REDIRECT_URI to enable GET /auth/google.

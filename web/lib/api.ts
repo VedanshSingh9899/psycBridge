@@ -1,9 +1,10 @@
 // Typed client for the Phase 1 psycBridge API (see docs/API.md).
-// Base URL is baked in at build time via NEXT_PUBLIC_API_URL.
-// Defaults to the local backend: http://localhost:3000/api/v1
+// Base URL can be overridden at build time via NEXT_PUBLIC_API_URL.
+// Defaults to relative /api/v1 (proxied by Next.js rewrites in next.config.mjs)
+// so mobile/LAN and server deployments work without hardcoded localhost.
 
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1';
+  process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 
 async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const r = await fetch(API_BASE + path, {

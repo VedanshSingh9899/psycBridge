@@ -126,11 +126,6 @@ export const api = {
   //   - POST /api/v1/professionals/register/submit
 };
 
-export {
-  professionalRegistrationApi,
-  resolveStatutoryRequirement,
-} from './professional-registration-api';
-
 export function friendlyJoinError(err: { code?: string; body?: unknown; message: string }) {
   if (err.code === 'FREE_LIMIT') {
     const secs = (err.body as { retry_after_sec?: number } | undefined)?.retry_after_sec;

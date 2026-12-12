@@ -90,6 +90,38 @@ CREATE INDEX IF NOT EXISTS idx_auth_sessions_account_active
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_family
   ON auth_sessions(token_family_id);
 
+-- Persistent OTP & Email Verification Link records (NEVER stores plaintext OTPs or raw tokens)
+CREATE TABLE IF NOT EXISTS otp_verifications (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id          UUID REFERENCES accounts(id) ON DELETE CASCADE,
+  channel             VARCHAR(10) NOT NULL CHECK (channel IN ('email', 'phone')),
+  purpose             VARCHAR(24) NOT NULL CHECK (purpose IN ('register_email', 'register_phone', 'login')),
+  target_sha256       CHAR(64) NOT NULL,
+  target_masked       VARCHAR(120) NOT NULL,
+  otp_hmac            CHAR(64) NOT NULL,
+  verify_token_sha256 CHAR(64) UNIQUE,
+  attempts            SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  max_attempts        SMALLINT NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 20),
+  status              VARCHAR(16) NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'verified', 'expired', 'locked', 'superseded')),
+  delivery_mode       VARCHAR(16) NOT NULL DEFAULT 'live'
+                      CHECK (delivery_mode IN ('live', 'dev_console')),
+  delivery_provider   VARCHAR(24),
+  ip_hash             VARCHAR(64),
+  expires_at          TIMESTAMPTZ NOT NULL,
+  verified_at         TIMESTAMPTZ,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_otp_verifications_account_purpose
+  ON otp_verifications(account_id, purpose, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_otp_verifications_target_active
+  ON otp_verifications(target_sha256, purpose, created_at DESC)
+  WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_otp_verifications_link_token
+  ON otp_verifications(verify_token_sha256)
+  WHERE verify_token_sha256 IS NOT NULL AND status = 'pending';
+
 -- Append-only security & coordinator break-glass audit log (zero chat bodies ever)
 CREATE TABLE IF NOT EXISTS audit_events (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -412,6 +444,7 @@ CREATE TABLE IF NOT EXISTS verification_reviews (
   decision            VARCHAR(28) NOT NULL
                       CHECK (decision IN (
                         'queued',
+                        'in_review',
                         'call_scheduled',
                         'approved',
                         'changes_requested',

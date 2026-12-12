@@ -3,8 +3,6 @@
 import { useEffect, useRef } from 'react'
 import { proMono } from '@/lib/pro-fonts'
 
-export const DEMO_OTP = ['1', '2', '3', '4', '5', '6']
-
 export default function OtpBoxes({
   digits,
   setDigits,

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import OtpBoxes, { DEMO_OTP } from '@/components/professional-otp'
+import OtpBoxes from '@/components/professional-otp'
 import { proMono, proSans } from '@/lib/pro-fonts'
 import {
   professionalRegistrationApi,
@@ -36,7 +36,7 @@ import {
 
 const STEPS = [
   { title: 'Personal & Identity', sub: 'Legal name, DOB & contact' },
-  { title: 'Verify Contact', sub: 'Mobile OTP & optional email' },
+  { title: 'Verify Email', sub: 'Email OTP (required) & mobile' },
   { title: 'Credentials & Scope', sub: 'Council ID, degree & fees' },
   { title: 'Practice & Addresses', sub: 'Clinic & private KYC address' },
   { title: 'Documents & Review', sub: 'Uploads & compliance terms' },
@@ -104,8 +104,8 @@ const QUALIFICATIONS = [
 ]
 
 const LANGUAGES = [
-  'English', 'Hindi', 'Bengali', 'Marathi', 'Telugu', 'Tamil', 'Gujarati', 'Urdu', 'Kannada', 'Malayalam',
-  'Odia', 'Punjabi', 'Assamese', 'Maithili', 'Nepali', 'Konkani', 'Tulu', 'Kashmiri', 'Sindhi', 'Meitei',
+  'English', 'Hindi', 'Bengali', 'Marathi', 'Telugu', 'Tamil', 'Gujarati', 'Urdu',
+  'Kannada', 'Malayalam', 'Odia', 'Punjabi', 'Assamese', 'Nepali', 'Konkani', 'Kashmiri',
 ]
 
 const FOCUS_AREAS = [
@@ -115,10 +115,7 @@ const FOCUS_AREAS = [
   'Workplace Burnout',
   'Relationships & Couples',
   'OCD & Intrusive Thoughts',
-  'Academic & Exam Stress',
-  'Grief & Bereavement',
   'LGBTQIA+ Affirmative Care',
-  'Sleep & Insomnia',
   'Addiction & Recovery',
   'Child & Adolescent Care',
 ]
@@ -208,12 +205,14 @@ export default function ProfessionalRegisterPage() {
   const [geoChip, setGeoChip] = useState('')
 
   // Step 2
-  const [channel, setChannel] = useState<'phone' | 'email'>('phone')
+  const [channel, setChannel] = useState<'phone' | 'email'>('email')
   const [codeSent, setCodeSent] = useState(false)
+  const [otpNote, setOtpNote] = useState('')
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''))
   const [resendIn, setResendIn] = useState(0)
   const [phoneVerified, setPhoneVerified] = useState(false)
   const [emailVerified, setEmailVerified] = useState(false)
+  const [uploadingKind, setUploadingKind] = useState<DocKind | null>(null)
 
   // Step 3
   const [isStudent, setIsStudent] = useState(false)
@@ -235,9 +234,12 @@ export default function ProfessionalRegisterPage() {
   const [licensePrecheckNote, setLicensePrecheckNote] = useState('')
 
   const [languages, setLanguages] = useState<string[]>([])
+  const [showOtherLanguage, setShowOtherLanguage] = useState(false)
+  const [otherLanguage, setOtherLanguage] = useState('')
   const [focusAreas, setFocusAreas] = useState<string[]>([])
+  const [showOtherFocusArea, setShowOtherFocusArea] = useState(false)
+  const [otherFocusArea, setOtherFocusArea] = useState('')
   const [modality, setModality] = useState<'online_chat_audio' | 'online_video' | 'in_person' | 'hybrid'>('online_chat_audio')
-  const [fee, setFee] = useState('')
 
   const [therapeuticApproaches, setTherapeuticApproaches] = useState<string[]>([])
   const [optInTalkNow, setOptInTalkNow] = useState(true)
@@ -292,56 +294,6 @@ export default function ProfessionalRegisterPage() {
     }))
   }, [city, stateName])
 
-  function prefillSampleClinician() {
-    setName('Dr. Maya Sen')
-    setDob('1993-06-15')
-    setGender('Female')
-    setStateName('Karnataka')
-    setCity('Bengaluru')
-    setEmail('dr.maya.sen@nimhans-alumni.org')
-    setPhone('9876543210')
-    setPublicAlias('Dr. Maya (CalmWillow)')
-    setLinkedinUrl('https://linkedin.com/in/drmayasen-clinical')
-    setPhoneVerified(true)
-    setIsStudent(false)
-    setCategory('Clinical Psychologist')
-    setQualification('M.Phil Clinical Psychology (RCI)')
-    setUniversity('NIMHANS, Bengaluru')
-    setQualifyingYear('2021')
-    setDegreeMode('regular')
-    setExperience('5')
-    setLicenseNo('A58921')
-    setLicenseValidUntil('2028')
-    setLanguages(['English', 'Hindi', 'Kannada'])
-    setFocusAreas(['Anxiety & Panic', 'Depression & Low Mood', 'Workplace Burnout', 'Trauma & PTSD'])
-    setTherapeuticApproaches(['CBT', 'ACT', 'Trauma-Informed'])
-    setModality('hybrid')
-    setFee('1200')
-    setOptInTalkNow(true)
-    setAssociationMembership('IACP Member #4412')
-    setHasIndemnity(true)
-    setIndemnityPolicyNo('ICICI-MED-2026-8831')
-    setBio('RCI-licensed Clinical Psychologist specializing in anxiety, burnout, and trauma-informed CBT/ACT.')
-    setPracticeSetting('private_clinic')
-    setSameAddress(false)
-    setClinicName('MindSpace Clinical Chamber')
-    setProfAddr({ line1: '204, 12th Main, Indiranagar', line2: 'Near Metro Station', city: 'Bengaluru', state: 'Karnataka', pincode: '560038' })
-    setResAddr({ line1: '402, Green Glen Layout, Bellandur', line2: 'Outer Ring Road', city: 'Bengaluru', state: 'Karnataka', pincode: '560103' })
-    setPayoutUpi('drmayasen@okicici')
-    setDocs({
-      govt_id: { kind: 'govt_id', name: 'MayaSen_Masked_Aadhaar.pdf', size: 412000, mimeType: 'application/pdf' },
-      degree: { kind: 'degree', name: 'MayaSen_NIMHANS_MPhil.pdf', size: 845000, mimeType: 'application/pdf' },
-      license: { kind: 'license', name: 'MayaSen_RCI_CRR_A58921.pdf', size: 530000, mimeType: 'application/pdf' },
-      signature: { kind: 'signature', name: 'DrMaya_Signature.png', size: 128000, mimeType: 'image/png' },
-      clinic_proof: { kind: 'clinic_proof', name: 'MindSpace_Establishment_Cert.pdf', size: 610000, mimeType: 'application/pdf' },
-      supporting_doc: null,
-    })
-    setConsentGoodStanding(true)
-    setConsentIndianLaws(true)
-    setErr('')
-    setDocErr('')
-  }
-
   function detectLocation() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoNote('Geolocation unavailable — city above is enough.')
@@ -374,29 +326,34 @@ export default function ProfessionalRegisterPage() {
     if (!gender) return setErr('Select your gender.')
     if (!stateName) return setErr('Select your State / UT.')
     if (city.trim().length < 2) return setErr('Enter your city / base location.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr('Enter a valid email address.')
-    if (!/^[6-9]\d{9}$/.test(phone)) return setErr('Enter a valid 10-digit Indian mobile number starting with 6–9.')
-    if (linkedinUrl.trim() && !/^https?:\/\/.+/i.test(linkedinUrl.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr('Enter a valid email address (required for email verification).')
+    if (phone.trim() && !/^[6-9]\d{9}$/.test(phone.trim())) {
+      return setErr('Enter a valid 10-digit Indian mobile number starting with 6–9 (or leave blank).')
+    }
+    if (linkedinUrl.trim() && !/^https:\/\/.+/i.test(linkedinUrl.trim())) {
       return setErr('Profile / LinkedIn URL must start with https:// (or leave blank).')
     }
 
     setBusy(true)
     setErr('')
     try {
-      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-      // POST /api/v1/professionals/register/personal
-      await professionalRegistrationApi.checkAndSavePersonalStep({
+      const saved = await professionalRegistrationApi.checkAndSavePersonalStep({
         fullName: name.trim(),
         dob,
         gender,
         state: stateName,
         city: city.trim(),
         email: email.trim(),
-        phone,
+        phone: phone.trim() || undefined,
         publicAlias: publicAlias.trim() || undefined,
         geoCoords: geoChip || undefined,
         linkedinOrProfileUrl: linkedinUrl.trim() || undefined,
       })
+      setEmailVerified(Boolean(saved.verification?.emailVerified))
+      setPhoneVerified(Boolean(saved.verification?.phoneVerified))
+      setChannel('email')
+      setCodeSent(false)
+      setOtpNote('')
       setStep(1)
     } catch (e) {
       setErr((e as Error).message)
@@ -406,16 +363,53 @@ export default function ProfessionalRegisterPage() {
   }
 
   async function sendCode() {
+    if (channel === 'phone' && !/^[6-9]\d{9}$/.test(phone.trim())) {
+      return setErr('Enter a valid 10-digit mobile number on Step 1 to verify via SMS.')
+    }
+    setBusy(true)
+    setErr('')
+    setOtpNote('')
+    try {
+      const res = await professionalRegistrationApi.sendOtp({
+        channel,
+        ...(channel === 'email' ? { email: email.trim() } : { phone: phone.trim() }),
+      })
+      setCodeSent(true)
+      setDigits(Array(6).fill(''))
+      setResendIn(res.resendAfterSec || 30)
+      if (channel === 'email') {
+        setOtpNote(
+          res.deliveryMode === 'live'
+            ? `Real verification email sent to ${res.maskedTarget}. Check your inbox (or spam folder) for the 6-digit OTP or click the verification link.`
+            : res.note || `Verification code dispatched to ${res.maskedTarget}.`,
+        )
+      } else {
+        setOtpNote(
+          res.deliveryMode === 'live'
+            ? `SMS OTP sent to ${res.maskedTarget}.`
+            : res.note || `SMS provider is not configured yet — use Email verification (mandatory) to proceed.`,
+        )
+      }
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refreshVerificationFromServer() {
     setBusy(true)
     setErr('')
     try {
-      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-      // POST /api/v1/professionals/otp/send
-      const target = channel === 'phone' ? `+91${phone}` : email.trim()
-      await professionalRegistrationApi.sendOtp({ channel, target })
-      setCodeSent(true)
-      setDigits(Array(6).fill(''))
-      setResendIn(30)
+      const draft = await professionalRegistrationApi.getDraft()
+      setEmailVerified(Boolean(draft.verification?.emailVerified))
+      setPhoneVerified(Boolean(draft.verification?.phoneVerified))
+      if (draft.verification?.emailVerified) {
+        setCodeSent(false)
+        setOtpNote('Email verified via verification link.')
+      } else {
+        setErr('Email is not verified yet. Enter the 6-digit code from your email or click the link inside it.')
+      }
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -429,18 +423,14 @@ export default function ProfessionalRegisterPage() {
     setBusy(true)
     setErr('')
     try {
-      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-      // POST /api/v1/professionals/otp/verify
-      const target = channel === 'phone' ? `+91${phone}` : email.trim()
-      await professionalRegistrationApi.verifyOtp({
+      const res = await professionalRegistrationApi.verifyOtp({
         channel,
-        target,
         code: entered,
-        expectedDemoCode: DEMO_OTP.join(''),
       })
-      if (channel === 'phone') setPhoneVerified(true)
-      else setEmailVerified(true)
+      setEmailVerified(Boolean(res.verification?.emailVerified))
+      setPhoneVerified(Boolean(res.verification?.phoneVerified))
       setCodeSent(false)
+      setOtpNote('')
       setDigits(Array(6).fill(''))
     } catch (e) {
       setDigits(Array(6).fill(''))
@@ -457,15 +447,16 @@ export default function ProfessionalRegisterPage() {
     }
     setBusy(true)
     try {
-      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-      // POST /api/v1/professionals/verify-license-precheck
       const res = await professionalRegistrationApi.precheckCouncilLicense({
         statutoryGroup: statutory.group,
         licenseNo: licenseNo.trim(),
         stateMedicalCouncil: stateMedicalCouncil || undefined,
-        fullName: name.trim(),
+        category,
+        isStudent,
       })
       setLicensePrecheckNote(res.statusNote)
+    } catch (e) {
+      setLicensePrecheckNote((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -520,13 +511,24 @@ export default function ProfessionalRegisterPage() {
       return setErr('NCAHP / Council ID looks too short — check it or leave blank.')
     }
 
-    if (languages.length < 1) return setErr('Select at least 1 consultation language.')
-    if (focusAreas.length < 1) return setErr('Select at least 1 primary clinical focus area.')
-
-    const f = parseInt(fee, 10)
-    if (fee === '' || isNaN(f) || f < 0 || f > 20000) {
-      return setErr('Session fee must be between ₹0 and ₹20,000.')
+    const customLangs = showOtherLanguage
+      ? otherLanguage.split(',').map((s) => s.trim()).filter(Boolean)
+      : []
+    const finalLanguages = [...new Set([...languages, ...customLangs])]
+    if (showOtherLanguage && customLangs.length === 0) {
+      return setErr('Please specify your other consultation language(s).')
     }
+    if (finalLanguages.length < 1) return setErr('Select at least 1 consultation language.')
+
+    const customFocus = showOtherFocusArea
+      ? otherFocusArea.split(',').map((s) => s.trim()).filter(Boolean)
+      : []
+    const finalFocusAreas = [...new Set([...focusAreas, ...customFocus])]
+    if (showOtherFocusArea && customFocus.length === 0) {
+      return setErr('Please specify your other clinical focus area(s).')
+    }
+    if (finalFocusAreas.length < 1) return setErr('Select at least 1 primary clinical focus area.')
+    if (finalFocusAreas.length > 8) return setErr('Select at most 8 primary clinical focus areas.')
 
     setErr('')
     setStep(3)
@@ -556,8 +558,17 @@ export default function ProfessionalRegisterPage() {
 
   async function pickDoc(kind: DocKind, file: File | null) {
     if (!file) {
-      setDocs((prev) => ({ ...prev, [kind]: null }))
+      const existing = docs[kind]
       setDocErr('')
+      if (existing?.id) {
+        try {
+          await professionalRegistrationApi.deleteDocument(existing.id)
+        } catch (e) {
+          setDocErr((e as Error).message)
+          return
+        }
+      }
+      setDocs((prev) => ({ ...prev, [kind]: null }))
       return
     }
     const isImageOnly = kind === 'signature'
@@ -572,10 +583,15 @@ export default function ProfessionalRegisterPage() {
       return setDocErr(isImageOnly ? 'Signature must be under 2 MB.' : 'Document must be under 5 MB.')
     }
     setDocErr('')
-    // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-    // POST /api/v1/professionals/documents/presign
-    const uploaded = await professionalRegistrationApi.uploadDocument(kind, file)
-    setDocs((prev) => ({ ...prev, [kind]: uploaded }))
+    setUploadingKind(kind)
+    try {
+      const uploaded = await professionalRegistrationApi.uploadDocument(kind, file)
+      setDocs((prev) => ({ ...prev, [kind]: uploaded }))
+    } catch (e) {
+      setDocErr((e as Error).message)
+    } finally {
+      setUploadingKind(null)
+    }
   }
 
   async function submitApplication() {
@@ -600,7 +616,7 @@ export default function ProfessionalRegisterPage() {
         state: stateName,
         city: city.trim(),
         email: email.trim(),
-        phone,
+        phone: phone.trim() || undefined,
         publicAlias: publicAlias.trim() || undefined,
         geoCoords: geoChip || undefined,
         linkedinOrProfileUrl: linkedinUrl.trim() || undefined,
@@ -623,10 +639,20 @@ export default function ProfessionalRegisterPage() {
         licenseValidUntil: statutory.group === 'RCI' ? licenseValidUntil : undefined,
         supervisorName: isStudent ? supervisorName.trim() : undefined,
         supervisorCredential: isStudent ? supervisorCredential.trim() : undefined,
-        languages,
-        focusAreas,
+        languages: [
+          ...new Set([
+            ...languages,
+            ...(showOtherLanguage ? otherLanguage.split(',').map((s) => s.trim()).filter(Boolean) : []),
+          ]),
+        ],
+        focusAreas: [
+          ...new Set([
+            ...focusAreas,
+            ...(showOtherFocusArea ? otherFocusArea.split(',').map((s) => s.trim()).filter(Boolean) : []),
+          ]),
+        ],
         modality,
-        sessionFeeInr: parseInt(fee || '0', 10),
+        sessionFeeInr: 0,
         therapeuticApproaches,
         optInTalkNowFreeQueue: optInTalkNow,
         associationMembership: associationMembership.trim() || undefined,
@@ -650,8 +676,6 @@ export default function ProfessionalRegisterPage() {
     }
 
     try {
-      // TODO: [BACKEND API - ADD THIS FUNCTIONALITY HERE]
-      // POST /api/v1/professionals/register/submit
       const res = await professionalRegistrationApi.submitApplication(payload)
       setReceipt(res)
       setStep(5)
@@ -666,7 +690,7 @@ export default function ProfessionalRegisterPage() {
     setDocErr('')
     if (step === 0) void savePersonal()
     else if (step === 1) {
-      if (!phoneVerified) return setErr('Verify your mobile number via 6-digit OTP to continue.')
+      if (!emailVerified) return setErr('Verify your email address via the 6-digit OTP sent to your inbox before continuing.')
       setErr('')
       setStep(2)
     } else if (step === 2) saveDetails()
@@ -728,18 +752,26 @@ export default function ProfessionalRegisterPage() {
                   Thank you, {name.split(' ')[0]}
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
-                  Your credentials are queued for Primary Source Verification ({receipt.statutoryLookupQueue}). We will notify{' '}
-                  <span className="font-medium text-[#0A2540]">+91 {phone}</span> and{' '}
-                  <span className="font-medium text-[#0A2540]">{email}</span> within {receipt.estimatedSlaHours}.
+                  Your credentials and KYC documents are saved and queued for admin verification ({receipt.statutoryLookupQueue}). We will notify{' '}
+                  <span className="font-medium text-[#0A2540]">{email}</span>
+                  {phone ? (
+                    <>
+                      {' '}and <span className="font-medium text-[#0A2540]">+91 {phone}</span>
+                    </>
+                  ) : null}{' '}
+                  within {receipt.estimatedSlaHours}.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2 text-xs">
                   <span className={`${proMono.className} rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[#0A2540]`}>
                     App ID: <strong>{receipt.applicationId}</strong>
                   </span>
                   <span className={`${proMono.className} rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-1 text-[#047857]`}>
-                    Workspace ID: <strong>{receipt.provisionalWorkspaceId}</strong>
+                    Temporary Login ID: <strong>{receipt.temporaryLoginId || receipt.provisionalWorkspaceId}</strong>
                   </span>
                 </div>
+                {receipt.loginHint && (
+                  <p className="mt-2.5 text-xs text-[#475569]">{receipt.loginHint}</p>
+                )}
               </div>
             </div>
 
@@ -855,13 +887,6 @@ export default function ProfessionalRegisterPage() {
           </Link>
 
           <div className="flex items-center gap-3 text-xs">
-            <button
-              type="button"
-              onClick={prefillSampleClinician}
-              className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#0F5257] hover:bg-[#F1F5F9]"
-            >
-              Prefill Demo
-            </button>
             <Link
               href="/professional/field-guide"
               target="_blank"
@@ -1028,12 +1053,15 @@ export default function ProfessionalRegisterPage() {
                         className={INPUT}
                         placeholder="name@clinic.org"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value)
+                          setEmailVerified(false)
+                        }}
                       />
                     </div>
 
                     <div>
-                      <FieldLabel htmlFor="pf-phone">Mobile number</FieldLabel>
+                      <FieldLabel htmlFor="pf-phone" optional>Mobile number</FieldLabel>
                       <div className="flex h-11 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 focus-within:border-[#0F5257] focus-within:ring-3 focus-within:ring-[#0F5257]/12">
                         <span className={`${proMono.className} text-sm font-medium text-[#64748B]`}>+91</span>
                         <span className="h-5 w-px bg-[#E2E8F0]" />
@@ -1104,17 +1132,17 @@ export default function ProfessionalRegisterPage() {
               )}
 
               {/* ============================================================
-                  STEP 2: VERIFY CONTACT (MOBILE REQUIRED, EMAIL OPTIONAL)
+                  STEP 2: VERIFY EMAIL (MANDATORY VIA LIVE SMTP) & OPTIONAL MOBILE
                  ============================================================ */}
               {step === 1 && (
                 <>
                   <div className="border-b border-[#E2E8F0] pb-4">
                     <p className={`${proMono.className} text-[11px] font-medium text-[#0F5257]`}>STEP 2 OF 5</p>
                     <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0A2540]">
-                      Verify your contact
+                      Verify your email address
                     </h1>
                     <p className="mt-1 text-sm text-[#475569]">
-                      Mobile OTP is required for practitioner account security. Email OTP is optional during signup.
+                      Email verification is mandatory. We send a real 6-digit OTP and verification link to your inbox and validate it via Redis.
                     </p>
                   </div>
 
@@ -1123,37 +1151,9 @@ export default function ProfessionalRegisterPage() {
                       type="button"
                       disabled={codeSent}
                       onClick={() => {
-                        setChannel('phone')
-                        setCodeSent(false)
-                        setDigits(Array(6).fill(''))
-                        setErr('')
-                      }}
-                      className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 text-left transition-all disabled:cursor-not-allowed ${
-                        channel === 'phone'
-                          ? 'border-2 border-[#0F5257] bg-[#F0FDFA]'
-                          : 'border-[#E2E8F0] bg-white hover:border-[#94A3B8]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Phone className="size-4 shrink-0 text-[#0F5257]" />
-                        <span className="min-w-0">
-                          <strong className="block text-sm font-semibold text-[#0A2540]">Mobile (+91 {phone})</strong>
-                          <span className="block text-xs text-[#64748B]">Required</span>
-                        </span>
-                      </span>
-                      {phoneVerified && (
-                        <span className="rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
-                          Verified
-                        </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={codeSent}
-                      onClick={() => {
                         setChannel('email')
                         setCodeSent(false)
+                        setOtpNote('')
                         setDigits(Array(6).fill(''))
                         setErr('')
                       }}
@@ -1164,13 +1164,45 @@ export default function ProfessionalRegisterPage() {
                       }`}
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <Mail className="size-4 shrink-0 text-[#475569]" />
+                        <Mail className="size-4 shrink-0 text-[#0F5257]" />
                         <span className="min-w-0">
                           <strong className="block truncate text-sm font-semibold text-[#0A2540]">{email}</strong>
-                          <span className="block text-xs text-[#64748B]">Optional</span>
+                          <span className="block text-xs text-[#64748B]">Required · Email OTP</span>
                         </span>
                       </span>
                       {emailVerified && (
+                        <span className="rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
+                          Verified
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={codeSent || !phone.trim()}
+                      onClick={() => {
+                        setChannel('phone')
+                        setCodeSent(false)
+                        setOtpNote('')
+                        setDigits(Array(6).fill(''))
+                        setErr('')
+                      }}
+                      className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                        channel === 'phone'
+                          ? 'border-2 border-[#0F5257] bg-[#F0FDFA]'
+                          : 'border-[#E2E8F0] bg-white hover:border-[#94A3B8]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Phone className="size-4 shrink-0 text-[#475569]" />
+                        <span className="min-w-0">
+                          <strong className="block text-sm font-semibold text-[#0A2540]">
+                            {phone.trim() ? `Mobile (+91 ${phone})` : 'Mobile not provided'}
+                          </strong>
+                          <span className="block text-xs text-[#64748B]">Optional</span>
+                        </span>
+                      </span>
+                      {phoneVerified && (
                         <span className="rounded bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
                           Verified
                         </span>
@@ -1184,20 +1216,21 @@ export default function ProfessionalRegisterPage() {
                         <CheckCircle2 className="size-4" />
                         {channel === 'phone' ? `+91 ${phone}` : email} verified.
                       </span>
-                      {channel === 'phone' && !emailVerified && (
+                      {channel === 'email' && phone.trim() && !phoneVerified && (
                         <button
                           type="button"
-                          onClick={() => setChannel('email')}
+                          onClick={() => setChannel('phone')}
                           className="text-xs font-semibold text-[#0A2540] underline"
                         >
-                          Also verify email (Optional) →
+                          Also verify mobile (Optional) →
                         </button>
                       )}
                     </div>
                   ) : !codeSent ? (
                     <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-5">
                       <p className="text-sm text-[#334155]">
-                        We will send a 6-digit verification code to <strong className="text-[#0A2540]">{contact}</strong>.
+                        We will send a real 6-digit verification code{channel === 'email' ? ' and one-click link' : ''} to{' '}
+                        <strong className="text-[#0A2540]">{contact}</strong>.
                       </p>
                       <button
                         type="button"
@@ -1205,17 +1238,17 @@ export default function ProfessionalRegisterPage() {
                         disabled={busy}
                         className="mt-4 inline-flex h-10.5 items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-medium text-white hover:bg-[#0B3F43] disabled:opacity-50"
                       >
-                        {busy ? 'Sending…' : `Send 6-digit OTP`} <ArrowRight className="size-4" />
+                        {busy ? 'Sending…' : channel === 'email' ? 'Send Email OTP' : 'Send SMS OTP'} <ArrowRight className="size-4" />
                       </button>
                     </div>
                   ) : (
                     <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-5">
                       <p className="text-sm text-[#334155]">
-                        Enter the 6-digit code sent to <strong className="text-[#0A2540]">{contact}</strong>{' '}
-                        <span className="text-xs text-[#64748B]">
-                          (demo: <code className={`${proMono.className} font-semibold text-[#0A2540]`}>{DEMO_OTP.join('')}</code>)
-                        </span>
+                        Enter the 6-digit code sent to <strong className="text-[#0A2540]">{contact}</strong>.
                       </p>
+                      {otpNote && (
+                        <p className="mt-1.5 text-xs text-[#0F5257]">{otpNote}</p>
+                      )}
                       <div className="mt-4">
                         <OtpBoxes digits={digits} setDigits={setDigits} invalid={!!err && digits.join('').length === 6} />
                       </div>
@@ -1228,6 +1261,16 @@ export default function ProfessionalRegisterPage() {
                         >
                           {busy ? 'Verifying…' : 'Confirm code'} <Check className="size-4" />
                         </button>
+                        {channel === 'email' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={refreshVerificationFromServer}
+                            className="inline-flex h-10.5 items-center rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-xs font-medium text-[#0A2540] hover:bg-[#F1F5F9]"
+                          >
+                            I clicked the email link →
+                          </button>
+                        )}
                         {resendIn > 0 ? (
                           <span className="text-xs text-[#64748B]">Resend in {resendIn}s</span>
                         ) : (
@@ -1542,7 +1585,27 @@ export default function ProfessionalRegisterPage() {
                             </button>
                           )
                         })}
+                        <button
+                          type="button"
+                          onClick={() => setShowOtherLanguage((v) => !v)}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            showOtherLanguage
+                              ? 'border-[#0F5257] bg-[#0F5257] text-white'
+                              : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          Other
+                        </button>
                       </div>
+                      {showOtherLanguage && (
+                        <input
+                          type="text"
+                          className={`${INPUT} mt-2`}
+                          placeholder="Specify other language(s), e.g. French, Spanish"
+                          value={otherLanguage}
+                          onChange={(e) => setOtherLanguage(e.target.value)}
+                        />
+                      )}
                     </div>
 
                     {/* Focus Areas */}
@@ -1566,41 +1629,47 @@ export default function ProfessionalRegisterPage() {
                             </button>
                           )
                         })}
+                        <button
+                          type="button"
+                          onClick={() => setShowOtherFocusArea((v) => !v)}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            showOtherFocusArea
+                              ? 'border-[#0A2540] bg-[#0A2540] text-white'
+                              : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          Other
+                        </button>
                       </div>
+                      {showOtherFocusArea && (
+                        <input
+                          type="text"
+                          className={`${INPUT} mt-2`}
+                          placeholder="Specify other focus area(s), e.g. Grief, Sleep"
+                          value={otherFocusArea}
+                          onChange={(e) => setOtherFocusArea(e.target.value)}
+                        />
+                      )}
                     </div>
 
-                    {/* Fee & Mode */}
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <FieldLabel htmlFor="pf-fee">Session fee (₹ per 45 min)</FieldLabel>
-                        <input
-                          id="pf-fee"
-                          inputMode="numeric"
-                          maxLength={5}
-                          className={`${INPUT} ${proMono.className}`}
-                          placeholder="e.g. 1000 (0 = pro-bono)"
-                          value={fee}
-                          onChange={(e) => setFee(e.target.value.replace(/\D/g, ''))}
-                        />
-                      </div>
-                      <div>
-                        <FieldLabel>Consultation mode</FieldLabel>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {MODALITIES.map((m) => (
-                            <button
-                              key={m.key}
-                              type="button"
-                              onClick={() => setModality(m.key)}
-                              className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-all ${
-                                modality === m.key
-                                  ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0A2540]'
-                                  : 'border-[#CBD5E1] bg-white text-[#475569] hover:border-[#94A3B8]'
-                              }`}
-                            >
-                              {m.label}
-                            </button>
-                          ))}
-                        </div>
+                    {/* Consultation Mode (session fee decided later) */}
+                    <div>
+                      <FieldLabel>Consultation mode</FieldLabel>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                        {MODALITIES.map((m) => (
+                          <button
+                            key={m.key}
+                            type="button"
+                            onClick={() => setModality(m.key)}
+                            className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-all ${
+                              modality === m.key
+                                ? 'border-2 border-[#0F5257] bg-[#F0FDFA] text-[#0A2540]'
+                                : 'border-[#CBD5E1] bg-white text-[#475569] hover:border-[#94A3B8]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
@@ -1907,6 +1976,7 @@ export default function ProfessionalRegisterPage() {
                       required
                       hint="Masked Aadhaar, PAN card, Passport, or Voter ID"
                       file={docs.govt_id}
+                      uploading={uploadingKind === 'govt_id'}
                       onPick={(f) => void pickDoc('govt_id', f)}
                     />
                     <DocDropzone
@@ -1919,6 +1989,7 @@ export default function ProfessionalRegisterPage() {
                           : 'Degree or provisional passing certificate from recognized university'
                       }
                       file={docs.degree}
+                      uploading={uploadingKind === 'degree'}
                       onPick={(f) => void pickDoc('degree', f)}
                     />
                     <DocDropzone
@@ -1937,6 +2008,7 @@ export default function ProfessionalRegisterPage() {
                           : 'Optional for Counselling Psychologists & Student Interns'
                       }
                       file={docs.license}
+                      uploading={uploadingKind === 'license'}
                       onPick={(f) => void pickDoc('license', f)}
                     />
                     <DocDropzone
@@ -1945,6 +2017,7 @@ export default function ProfessionalRegisterPage() {
                       required
                       hint="JPG or PNG under 2 MB on plain background"
                       file={docs.signature}
+                      uploading={uploadingKind === 'signature'}
                       onPick={(f) => void pickDoc('signature', f)}
                     />
                     <DocDropzone
@@ -1953,6 +2026,7 @@ export default function ProfessionalRegisterPage() {
                       required={false}
                       hint="Optional — required only if requesting a verified physical clinic badge"
                       file={docs.clinic_proof}
+                      uploading={uploadingKind === 'clinic_proof'}
                       onPick={(f) => void pickDoc('clinic_proof', f)}
                     />
                     <DocDropzone
@@ -1965,6 +2039,7 @@ export default function ProfessionalRegisterPage() {
                       required={false}
                       hint="Optional supporting credential for faster verification"
                       file={docs.supporting_doc}
+                      uploading={uploadingKind === 'supporting_doc'}
                       onPick={(f) => void pickDoc('supporting_doc', f)}
                     />
                   </div>
@@ -2044,7 +2119,7 @@ export default function ProfessionalRegisterPage() {
         {/* Subtle Corner Utility Links */}
         <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#64748B]">
           <span className="inline-flex items-center gap-1.5">
-            <Lock className="size-3 text-[#059669]" /> Draft saved locally · DPDP Act 2023 encrypted
+            <Lock className="size-3 text-[#059669]" /> Saved securely in PostgreSQL · KYC vault encrypted
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <Link
@@ -2084,6 +2159,7 @@ function DocDropzone({
   hint,
   required,
   file,
+  uploading = false,
   onPick,
 }: {
   icon: React.ReactNode
@@ -2091,6 +2167,7 @@ function DocDropzone({
   hint: string
   required: boolean
   file: UploadedDocMeta | null
+  uploading?: boolean
   onPick: (f: File | null) => void
 }) {
   return (
@@ -2107,7 +2184,7 @@ function DocDropzone({
             file ? 'border-[#A7F3D0] bg-white text-[#059669]' : 'border-[#E2E8F0] bg-white text-[#475569]'
           }`}
         >
-          {file ? <Check className="size-4.5" /> : icon}
+          {uploading ? <Loader2 className="size-4.5 animate-spin text-[#0F5257]" /> : file ? <Check className="size-4.5" /> : icon}
         </span>
         <div className="min-w-0">
           <p className="text-sm font-medium text-[#0A2540]">
@@ -2119,7 +2196,11 @@ function DocDropzone({
             )}
           </p>
           <p className="truncate text-xs text-[#64748B]">
-            {file ? `${file.name} (${(file.size / 1024).toFixed(0)} KB)` : hint}
+            {uploading
+              ? 'Uploading & validating magic bytes via KYC worker…'
+              : file
+                ? `${file.name} (${(file.size / 1024).toFixed(0)} KB)${file.remoteKey ? ` · stored` : ''}`
+                : hint}
           </p>
         </div>
       </div>
@@ -2133,9 +2214,9 @@ function DocDropzone({
           Remove
         </button>
       ) : (
-        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0A2540] hover:bg-[#F1F5F9]">
+        <label className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0A2540] hover:bg-[#F1F5F9] ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
           <UploadCloud className="size-3.5 text-[#0F5257]" />
-          Upload
+          {uploading ? 'Uploading…' : 'Upload'}
           <input
             type="file"
             accept={title.toLowerCase().includes('signature') ? 'image/png,image/jpeg' : '.pdf,image/png,image/jpeg'}

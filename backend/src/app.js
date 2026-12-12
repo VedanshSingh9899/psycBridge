@@ -10,6 +10,7 @@ import logger from './utils/logger.js';
 import auth from './routes/auth.routes.js';
 import avatarRoutes from './routes/avatar.routes.js';
 import { createProfessionalsRouter } from './modules/professionals/routes.js';
+import { createAdminRouter } from './modules/admin/routes.js';
 import { createCorsOptions, securityHeadersMiddleware } from './modules/professionals/middleware.js';
 
 const app = express();
@@ -31,6 +32,7 @@ app.use(`${API_PREFIX}/avatars`, express.static('storage/processed'));
 app.use(`${API_PREFIX}/avatars`, avatarRoutes);
 app.use(`${API_PREFIX}/auth`, auth);
 app.use(`${API_PREFIX}/api/v1/professionals`, createProfessionalsRouter());
+app.use(`${API_PREFIX}/api/v1/admin`, createAdminRouter());
 
 app.get(`/`, (req, res) => {
   console.log("there is a get request")

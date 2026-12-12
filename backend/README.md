@@ -1,10 +1,30 @@
-# psycBridge Backend — Phase 1 (Talk Now only)
+# psycBridge Backend
 
-> Full docs moved to the repo root: [`../INDEX.md`](../INDEX.md). Start there.
+Decoupled Node.js (ESM) + Express + PostgreSQL + Redis backend service for psycBridge.
 
-- Run: `npm install; npm run dev` → http://localhost:3000/api/v1/health (details: [`../docs/HOW-TO-RUN.md`](../docs/HOW-TO-RUN.md))
-- Test: [`../docs/testing/testing-backend.md`](../docs/testing/testing-backend.md) or `powershell -ExecutionPolicy Bypass -File ../docs/seed.demo.ps1`
-- Endpoints: [`../docs/API.md`](../docs/API.md) · Spec: [`../docs/specs/DesignER.md`](../docs/specs/DesignER.md)
+## Quick Start
 
-Phase 1.5: anon chat + queue + triage on PG (truth) + Redis (live routing).
-No payments. Message bodies plaintext until Phase 2 encryption.
+1. **Configure environment**
+   Copy [src/config/.env.example](src/config/.env.example) to `src/config/.env` and set PostgreSQL, Redis, secret keys, and SMTP credentials.
+2. **Initialize PostgreSQL**
+   ```powershell
+   psql -U postgres -c "CREATE DATABASE psycbridge;"
+   psql -U postgres -d psycbridge -f psycbridge-schema.sql
+   ```
+3. **Create an Admin user**
+   ```powershell
+   npm run create-admin -- --email admin@psycbridge.in --password "ChangeThisStrongPass#2026" --role super_admin
+   ```
+4. **Run the API & tests**
+   ```powershell
+   npm install
+   npm start        # API on http://localhost:3000
+   npm run worker   # Optional: BullMQ worker when KYC_WORKER_MODE=queue
+   npm test         # Runs isolated contract & security suites
+   ```
+
+## Full Documentation
+
+- **OTP Registration, Email Verification & Admin Guide:** [../docs/OTP_REGISTRATION_AND_ADMIN_GUIDE.md](../docs/OTP_REGISTRATION_AND_ADMIN_GUIDE.md)
+- **Full Backend Architecture & Function Map:** [../docs/BACKEND_ARCHITECTURE_AND_FUNCTIONS.md](../docs/BACKEND_ARCHITECTURE_AND_FUNCTIONS.md)
+- **Canonical PostgreSQL Schema:** [psycbridge-schema.sql](psycbridge-schema.sql)

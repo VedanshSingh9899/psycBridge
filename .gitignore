@@ -1,6 +1,7 @@
 .env
 .env.local
 backend/src/config/.env
+backend/src/config/*.txt
 backend/storage/
 web/.env.local
 node_modules/

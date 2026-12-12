@@ -8,6 +8,7 @@ import fsPromises from 'node:fs/promises';
 import env from '../../config/env.js';
 import {
   generateNumericOtp,
+  generateOpaqueToken,
   generateProvisionalCodes,
   hmacSha256Hex,
   maskAddressLine,
@@ -42,6 +43,7 @@ import {
   validateLoginIdentifier,
   validateOtpChannel,
   validateOtpCode,
+  validateOtpSendBody,
   validatePersonalStep,
   validateSubmitPayload,
 } from './validators.js';
@@ -119,30 +121,65 @@ export function createProfessionalsService({
     );
   }
 
-  async function issueOtp({ purpose, channel, target, accountId, recipientName }) {
-    ensureKvReady(kv);
+  async function issueOtp({ purpose, channel, target, accountId, recipientName, meta = {} }) {
+    const targetLower = String(target).toLowerCase();
+    const targetHash = sha256Hex(targetLower);
+    const kvReady = Boolean(kv && kv.isOpen !== false);
 
-    const cdKey = otpCooldownKey(purpose, target);
-    const inCooldown = await kv.get(cdKey);
-    if (inCooldown) {
-      throw httpError(429, 'OTP_COOLDOWN', `Please wait ${otpCooldownSec} seconds before requesting another OTP.`, {
-        retryAfterSec: otpCooldownSec,
-      });
-    }
+    // 1. Cooldown & hourly rate limits (Redis fast-path + PostgreSQL defense-in-depth)
+    const cdKey = otpCooldownKey(purpose, targetLower);
+    const hourKey = otpHourlyKey(targetLower);
 
-    const hourKey = otpHourlyKey(target);
-    const sentCount = await kv.incr(hourKey);
-    if (sentCount === 1) {
-      await kv.expire(hourKey, 3600);
-    }
-    if (sentCount > otpMaxSendsPerHour) {
-      throw httpError(429, 'OTP_HOURLY_LIMIT', 'Maximum OTP requests reached for this contact. Try again in an hour.');
+    if (kvReady) {
+      const inCooldown = await kv.get(cdKey);
+      if (inCooldown) {
+        throw httpError(429, 'OTP_COOLDOWN', `Please wait ${otpCooldownSec} seconds before requesting another OTP.`, {
+          retryAfterSec: otpCooldownSec,
+        });
+      }
+      const sentCount = await kv.incr(hourKey);
+      if (sentCount === 1) {
+        await kv.expire(hourKey, 3600);
+      }
+      if (sentCount > otpMaxSendsPerHour) {
+        throw httpError(429, 'OTP_HOURLY_LIMIT', 'Maximum OTP requests reached for this contact. Try again in an hour.');
+      }
+    } else {
+      const recent = await pool.query(
+        `SELECT COUNT(*)::int AS hour_count,
+                MAX(created_at) AS last_sent_at
+         FROM otp_verifications
+         WHERE target_sha256 = $1
+           AND created_at > now() - interval '1 hour'`,
+        [targetHash],
+      );
+      const row = recent.rows[0] || { hour_count: 0, last_sent_at: null };
+      if (row.last_sent_at && Date.now() - new Date(row.last_sent_at).getTime() < otpCooldownSec * 1000) {
+        throw httpError(429, 'OTP_COOLDOWN', `Please wait ${otpCooldownSec} seconds before requesting another OTP.`, {
+          retryAfterSec: otpCooldownSec,
+        });
+      }
+      if (Number(row.hour_count) >= otpMaxSendsPerHour) {
+        throw httpError(429, 'OTP_HOURLY_LIMIT', 'Maximum OTP requests reached for this contact. Try again in an hour.');
+      }
     }
 
     const otp = generateNumericOtp(6);
     const secret = resolveOtpSecret(config);
-    const hmac = hmacSha256Hex(`${purpose}:${target.toLowerCase()}:${otp}`, secret);
-    const expiresAt = Date.now() + otpTtlSec * 1000;
+    const hmac = hmacSha256Hex(`${purpose}:${targetLower}:${otp}`, secret);
+    const expiresAtDate = new Date(Date.now() + otpTtlSec * 1000);
+    const expiresAt = expiresAtDate.getTime();
+
+    // Generate single-use verification link token for mandatory email registration verification
+    let verifyTokenSha256 = null;
+    let verificationUrl = null;
+    if (channel === 'email' && purpose === 'register_email') {
+      const rawLinkToken = generateOpaqueToken(32);
+      verifyTokenSha256 = sha256Hex(rawLinkToken);
+      const apiBase = (config.API_PUBLIC_URL || `http://${config.HOST || 'localhost'}:${config.PORT || 3000}`).replace(/\/+$/, '');
+      const apiPrefix = config.API_PREFIX || '';
+      verificationUrl = `${apiBase}${apiPrefix}/api/v1/professionals/verify-email?token=${encodeURIComponent(rawLinkToken)}`;
+    }
 
     const delivery = await otpDelivery.sendOtp({
       channel,
@@ -151,18 +188,51 @@ export function createProfessionalsService({
       purpose: purpose === 'login' ? 'login' : 'register',
       recipientName,
       ttlSec: otpTtlSec,
+      verificationUrl,
     });
 
-    const key = otpKey(purpose, target);
-    await kv.hSet(key, {
-      hmac,
-      attempts: '0',
-      accountId: String(accountId),
-      expiresAt: String(expiresAt),
-      channel,
-    });
-    await kv.expire(key, otpTtlSec);
-    await kv.set(cdKey, '1', { EX: otpCooldownSec });
+    // Persist hashed OTP & link token in PostgreSQL (NEVER plaintext!)
+    await pool.query(
+      `UPDATE otp_verifications
+       SET status = 'superseded'
+       WHERE account_id = $1 AND purpose = $2 AND status = 'pending'`,
+      [accountId, purpose],
+    );
+    await pool.query(
+      `INSERT INTO otp_verifications (
+         account_id, channel, purpose, target_sha256, target_masked,
+         otp_hmac, verify_token_sha256, max_attempts, status,
+         delivery_mode, delivery_provider, ip_hash, expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $11, $12)`,
+      [
+        accountId,
+        channel,
+        purpose,
+        targetHash,
+        delivery.maskedTarget,
+        hmac,
+        verifyTokenSha256,
+        otpMaxAttempts,
+        delivery.mode === 'live' ? 'live' : 'dev_console',
+        delivery.provider || null,
+        meta.ipHash || null,
+        expiresAtDate,
+      ],
+    );
+
+    if (kvReady) {
+      const key = otpKey(purpose, targetLower);
+      await kv.hSet(key, {
+        hmac,
+        attempts: '0',
+        accountId: String(accountId),
+        expiresAt: String(expiresAt),
+        channel,
+      });
+      await kv.expire(key, otpTtlSec);
+      await kv.set(cdKey, '1', { EX: otpCooldownSec });
+    }
 
     return {
       channel,
@@ -171,48 +241,153 @@ export function createProfessionalsService({
       resendAfterSec: otpCooldownSec,
       deliveryMode: delivery.mode,
       provider: delivery.provider,
+      verificationLinkSent: Boolean(verificationUrl),
       ...(delivery.note ? { note: delivery.note } : {}),
       ...(delivery.devOtp ? { devOtp: delivery.devOtp } : {}),
+      ...(delivery.devVerificationUrl ? { devVerificationUrl: delivery.devVerificationUrl } : {}),
     };
   }
 
   async function assertAndConsumeOtp({ purpose, target, accountId, code }) {
-    ensureKvReady(kv);
-    const key = otpKey(purpose, target);
-    const stored = await kv.hGetAll(key);
+    const targetLower = String(target).toLowerCase();
+    const targetHash = sha256Hex(targetLower);
+    const key = otpKey(purpose, targetLower);
+    const kvReady = Boolean(kv && kv.isOpen !== false);
+    const secret = resolveOtpSecret(config);
+    const expectedHmac = hmacSha256Hex(`${purpose}:${targetLower}:${code}`, secret);
 
-    if (!stored || !stored.hmac) {
+    // 1. Primary hot-path verification via Redis when connected (synced to PostgreSQL `otp_verifications`)
+    if (kvReady) {
+      const cached = await kv.hGetAll(key);
+      if (cached && cached.hmac) {
+        if (cached.accountId && String(cached.accountId) !== String(accountId)) {
+          throw httpError(401, 'INVALID_OTP', 'Invalid OTP code.');
+        }
+        if (!cached.expiresAt || Date.now() > Number(cached.expiresAt)) {
+          await kv.del(key);
+          await pool.query(
+            `UPDATE otp_verifications SET status = 'expired'
+             WHERE account_id = $1 AND purpose = $2 AND target_sha256 = $3 AND status = 'pending'`,
+            [accountId, purpose, targetHash],
+          );
+          throw httpError(410, 'OTP_EXPIRED', 'OTP has expired. Request a new 6-digit code.');
+        }
+        const curAttempts = Number(cached.attempts || '0');
+        if (curAttempts >= otpMaxAttempts) {
+          await kv.del(key);
+          await pool.query(
+            `UPDATE otp_verifications SET status = 'locked'
+             WHERE account_id = $1 AND purpose = $2 AND target_sha256 = $3 AND status = 'pending'`,
+            [accountId, purpose, targetHash],
+          );
+          throw httpError(429, 'OTP_MAX_ATTEMPTS', 'Too many incorrect attempts. Request a new 6-digit code.');
+        }
+
+        if (!timingSafeEqualHex(cached.hmac, expectedHmac)) {
+          const nextAttempts = curAttempts + 1;
+          const locked = nextAttempts >= otpMaxAttempts;
+          const dbRow = await pool.query(
+            `SELECT id FROM otp_verifications
+             WHERE account_id = $1 AND purpose = $2 AND target_sha256 = $3 AND status = 'pending'
+             ORDER BY created_at DESC LIMIT 1`,
+            [accountId, purpose, targetHash],
+          );
+          if (dbRow.rowCount > 0) {
+            await pool.query(
+              `UPDATE otp_verifications
+               SET attempts = attempts + 1,
+                   status = CASE WHEN attempts + 1 >= max_attempts THEN 'locked' ELSE 'pending' END
+               WHERE id = $1
+               RETURNING attempts, max_attempts, status`,
+              [dbRow.rows[0].id],
+            );
+          }
+          if (locked) {
+            await kv.del(key);
+            throw httpError(429, 'OTP_MAX_ATTEMPTS', 'Too many incorrect attempts. Request a new 6-digit code.');
+          }
+          await kv.hSet(key, { attempts: String(nextAttempts) });
+          throw httpError(401, 'INVALID_OTP', 'Incorrect OTP code.', {
+            attemptsRemaining: otpMaxAttempts - nextAttempts,
+          });
+        }
+
+        // Valid match via Redis -> consume Redis key & mark PostgreSQL audit row verified
+        await kv.del(key);
+        const dbRow = await pool.query(
+          `SELECT id FROM otp_verifications
+           WHERE account_id = $1 AND purpose = $2 AND target_sha256 = $3 AND status = 'pending'
+           ORDER BY created_at DESC LIMIT 1`,
+          [accountId, purpose, targetHash],
+        );
+        if (dbRow.rowCount > 0) {
+          await pool.query(
+            `UPDATE otp_verifications SET status = 'verified', verified_at = now() WHERE id = $1`,
+            [dbRow.rows[0].id],
+          );
+        }
+        return true;
+      }
+    }
+
+    // 2. Authoritative PostgreSQL fallback (handles Redis restarts or cache eviction)
+    const dbRes = await pool.query(
+      `SELECT id, account_id, otp_hmac, attempts, max_attempts, status, expires_at
+       FROM otp_verifications
+       WHERE account_id = $1 AND purpose = $2 AND target_sha256 = $3 AND status = 'pending'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [accountId, purpose, targetHash],
+    );
+
+    if (dbRes.rowCount === 0) {
+      if (kvReady) await kv.del(key);
       throw httpError(404, 'OTP_NOT_FOUND', 'No active OTP found. Request a new 6-digit code.');
     }
-    if (stored.accountId && String(stored.accountId) !== String(accountId)) {
-      throw httpError(401, 'INVALID_OTP', 'Invalid OTP code.');
-    }
-    if (!stored.expiresAt || Date.now() > Number(stored.expiresAt)) {
-      await kv.del(key);
+
+    const row = dbRes.rows[0];
+    if (new Date(row.expires_at).getTime() <= Date.now()) {
+      await pool.query(`UPDATE otp_verifications SET status = 'expired' WHERE id = $1`, [row.id]);
+      if (kvReady) await kv.del(key);
       throw httpError(410, 'OTP_EXPIRED', 'OTP has expired. Request a new 6-digit code.');
     }
 
-    const attempts = Number(stored.attempts || '0');
-    if (attempts >= otpMaxAttempts) {
-      await kv.del(key);
+    const maxAtt = Number(row.max_attempts || otpMaxAttempts);
+    const currentAttempts = Number(row.attempts || 0);
+    if (currentAttempts >= maxAtt) {
+      await pool.query(`UPDATE otp_verifications SET status = 'locked' WHERE id = $1`, [row.id]);
+      if (kvReady) await kv.del(key);
       throw httpError(429, 'OTP_MAX_ATTEMPTS', 'Too many incorrect attempts. Request a new 6-digit code.');
     }
 
-    const secret = resolveOtpSecret(config);
-    const expectedHmac = hmacSha256Hex(`${purpose}:${target.toLowerCase()}:${code}`, secret);
-    if (!timingSafeEqualHex(stored.hmac, expectedHmac)) {
-      const nextAttempts = attempts + 1;
-      if (nextAttempts >= otpMaxAttempts) {
-        await kv.del(key);
+    if (!timingSafeEqualHex(row.otp_hmac, expectedHmac)) {
+      const upd = await pool.query(
+        `UPDATE otp_verifications
+         SET attempts = attempts + 1,
+             status = CASE WHEN attempts + 1 >= max_attempts THEN 'locked' ELSE 'pending' END
+         WHERE id = $1
+         RETURNING attempts, max_attempts, status`,
+        [row.id],
+      );
+      const nextAttempts = Number(upd.rows[0]?.attempts ?? currentAttempts + 1);
+      const locked = upd.rows[0]?.status === 'locked' || nextAttempts >= maxAtt;
+      if (locked) {
+        if (kvReady) await kv.del(key);
         throw httpError(429, 'OTP_MAX_ATTEMPTS', 'Too many incorrect attempts. Request a new 6-digit code.');
       }
-      await kv.hSet(key, { attempts: String(nextAttempts) });
+      if (kvReady) {
+        await kv.hSet(key, { attempts: String(nextAttempts) });
+      }
       throw httpError(401, 'INVALID_OTP', 'Incorrect OTP code.', {
-        attemptsRemaining: otpMaxAttempts - nextAttempts,
+        attemptsRemaining: maxAtt - nextAttempts,
       });
     }
 
-    await kv.del(key);
+    await pool.query(
+      `UPDATE otp_verifications SET status = 'verified', verified_at = now() WHERE id = $1`,
+      [row.id],
+    );
+    if (kvReady) await kv.del(key);
     return true;
   }
 
@@ -260,7 +435,8 @@ export function createProfessionalsService({
       const conflicts = await client.query(
         `SELECT id, email, phone_e164, status
          FROM accounts
-         WHERE email = $1 OR phone_e164 = $2`,
+         WHERE ($1::citext IS NOT NULL AND email = $1)
+            OR ($2::varchar IS NOT NULL AND phone_e164 = $2)`,
         [input.email, input.phoneE164],
       );
 
@@ -268,15 +444,19 @@ export function createProfessionalsService({
 
       for (const row of conflicts.rows) {
         if (targetAccountId && row.id === targetAccountId) continue;
-        // Allow resuming an unsubmitted draft only when BOTH email and phone match identically
-        if (!targetAccountId && row.status === 'pending' && String(row.email).toLowerCase() === input.email && row.phone_e164 === input.phoneE164) {
+        // Allow resuming an unsubmitted pending draft when all provided contact identifiers match cleanly
+        const rowEmail = row.email ? String(row.email).toLowerCase() : null;
+        const emailMatches = !input.email || rowEmail === input.email;
+        const phoneMatches = !input.phoneE164 || row.phone_e164 === input.phoneE164;
+        const bothConsistent = emailMatches && phoneMatches && (Boolean(input.email && rowEmail === input.email) || Boolean(input.phoneE164 && row.phone_e164 === input.phoneE164));
+        if (!targetAccountId && row.status === 'pending' && bothConsistent) {
           targetAccountId = row.id;
           continue;
         }
         throw httpError(
           409,
           'ACCOUNT_ALREADY_EXISTS',
-          'An account with this email or mobile number is already registered. Sign in instead using your mobile number, email, or Temporary Login ID.',
+          'An account with this email or mobile number is already registered. Sign in instead using your email, mobile number, or Temporary Login ID.',
         );
       }
 
@@ -328,8 +508,10 @@ export function createProfessionalsService({
           throw httpError(409, 'ACCOUNT_LOCKED', 'This account cannot modify a registration draft.');
         }
 
-        const phoneChanged = curr.phone_e164 !== input.phoneE164;
-        const emailChanged = String(curr.email || '').toLowerCase() !== input.email;
+        const nextEmail = input.email ?? (curr.email ? String(curr.email).toLowerCase() : null);
+        const nextPhone = input.phoneE164 ?? curr.phone_e164 ?? null;
+        const phoneChanged = (curr.phone_e164 || null) !== nextPhone;
+        const emailChanged = (curr.email ? String(curr.email).toLowerCase() : null) !== nextEmail;
 
         const updatedAcc = await client.query(
           `UPDATE accounts
@@ -339,7 +521,7 @@ export function createProfessionalsService({
                email_verified_at = CASE WHEN $5 THEN NULL ELSE email_verified_at END
            WHERE id = $1
            RETURNING phone_verified_at, email_verified_at`,
-          [targetAccountId, input.email, input.phoneE164, phoneChanged, emailChanged],
+          [targetAccountId, nextEmail, nextPhone, phoneChanged, emailChanged],
         );
         phoneVerified = Boolean(updatedAcc.rows[0].phone_verified_at);
         emailVerified = Boolean(updatedAcc.rows[0].email_verified_at);
@@ -393,8 +575,8 @@ export function createProfessionalsService({
         resumed,
         verification: { phoneVerified, emailVerified },
         folderPreview: buildPractitionerFolderName(input.fullName, targetAccountId),
-        maskedPhone: maskPhone(input.phoneE164),
-        maskedEmail: maskEmail(input.email),
+        maskedPhone: input.phoneE164 ? maskPhone(input.phoneE164) : null,
+        maskedEmail: input.email ? maskEmail(input.email) : null,
         onboardingToken,
       };
     } catch (err) {
@@ -410,10 +592,10 @@ export function createProfessionalsService({
   }
 
   // --------------------------------------------------------------------------
-  // 2. STEP 2 — MOBILE (REQUIRED) & EMAIL (OPTIONAL) OTP
+  // 2. STEP 2 — EMAIL (MANDATORY FOR SUBMIT) & MOBILE (OPTIONAL) OTP + EMAIL LINK
   // --------------------------------------------------------------------------
-  async function sendRegistrationOtp(accountId, body) {
-    const channel = validateOtpChannel(body);
+  async function sendRegistrationOtp(accountId, body, meta = {}) {
+    const { channel, email: suppliedEmail, phoneE164: suppliedPhone } = validateOtpSendBody(body);
     const res = await pool.query(
       `SELECT a.id, a.email, a.phone_e164, a.phone_verified_at, a.email_verified_at, p.full_legal_name
        FROM accounts a
@@ -424,13 +606,104 @@ export function createProfessionalsService({
     if (res.rowCount === 0) throw httpError(404, 'DRAFT_NOT_FOUND', 'Registration draft not found.');
     const row = res.rows[0];
 
-    const target = channel === 'phone' ? row.phone_e164 : row.email;
+    let target = channel === 'phone' ? row.phone_e164 : row.email;
+
+    // Allow attaching an email (or phone) directly at Step 2 if the user started with only one identifier
+    if (channel === 'email' && suppliedEmail && suppliedEmail !== (row.email ? String(row.email).toLowerCase() : null)) {
+      const taken = await pool.query('SELECT id FROM accounts WHERE email = $1 AND id <> $2 LIMIT 1', [suppliedEmail, accountId]);
+      if (taken.rowCount > 0) {
+        throw httpError(409, 'ACCOUNT_ALREADY_EXISTS', 'That email address is already registered to another account.');
+      }
+      await pool.query('UPDATE accounts SET email = $2, email_verified_at = NULL WHERE id = $1', [accountId, suppliedEmail]);
+      target = suppliedEmail;
+    } else if (channel === 'phone' && suppliedPhone && suppliedPhone !== row.phone_e164) {
+      const taken = await pool.query('SELECT id FROM accounts WHERE phone_e164 = $1 AND id <> $2 LIMIT 1', [suppliedPhone, accountId]);
+      if (taken.rowCount > 0) {
+        throw httpError(409, 'ACCOUNT_ALREADY_EXISTS', 'That mobile number is already registered to another account.');
+      }
+      await pool.query('UPDATE accounts SET phone_e164 = $2, phone_verified_at = NULL WHERE id = $1', [accountId, suppliedPhone]);
+      target = suppliedPhone;
+    }
+
     if (!target) {
-      throw httpError(400, 'CONTACT_NOT_PROVIDED', `No ${channel} found on your draft. Complete Step 1 first.`);
+      throw httpError(400, 'CONTACT_NOT_PROVIDED', `No ${channel} found on your draft. Provide your ${channel} to verify it.`);
     }
 
     const purpose = channel === 'phone' ? 'register_phone' : 'register_email';
-    return issueOtp({ purpose, channel, target, accountId, recipientName: row.full_legal_name });
+    return issueOtp({ purpose, channel, target, accountId, recipientName: row.full_legal_name, meta });
+  }
+
+  async function verifyEmailByLinkToken(rawToken, meta = {}) {
+    const token = String(rawToken || '').trim();
+    if (token.length < 32 || token.length > 128) {
+      throw httpError(400, 'INVALID_VERIFICATION_LINK', 'Verification link is invalid or malformed.');
+    }
+    const tokenHash = sha256Hex(token);
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `SELECT o.id, o.account_id, o.status, o.expires_at, o.target_masked,
+                a.email, a.email_verified_at, a.phone_verified_at
+         FROM otp_verifications o
+         JOIN accounts a ON a.id = o.account_id
+         WHERE o.verify_token_sha256 = $1 AND o.purpose = 'register_email'
+         FOR UPDATE`,
+        [tokenHash],
+      );
+      if (res.rowCount === 0) {
+        throw httpError(404, 'INVALID_VERIFICATION_LINK', 'Verification link is invalid or has already been replaced.');
+      }
+      const row = res.rows[0];
+      if (row.status === 'verified') {
+        throw httpError(409, 'EMAIL_ALREADY_VERIFIED', 'This verification link has already been used.');
+      }
+      if (row.status !== 'pending' || new Date(row.expires_at).getTime() <= Date.now()) {
+        await client.query(`UPDATE otp_verifications SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [row.id]);
+        await client.query('COMMIT');
+        throw httpError(410, 'VERIFICATION_LINK_EXPIRED', 'This verification link has expired. Request a new verification email.');
+      }
+
+      await client.query(
+        `UPDATE otp_verifications SET status = 'verified', verified_at = now() WHERE id = $1`,
+        [row.id],
+      );
+      const upd = await client.query(
+        `UPDATE accounts SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1 RETURNING email_verified_at, phone_verified_at`,
+        [row.account_id],
+      );
+      await writeAudit(client, {
+        actorId: row.account_id,
+        actorRole: 'practitioner',
+        action: 'EMAIL_LINK_VERIFIED',
+        targetType: 'account',
+        targetId: row.account_id,
+        metadata: { maskedEmail: row.target_masked },
+        meta,
+      });
+      await client.query('COMMIT');
+
+      if (kv && kv.isOpen !== false && row.email) {
+        await kv.del(otpKey('register_email', String(row.email).toLowerCase())).catch(() => {});
+      }
+
+      return {
+        verified: true,
+        channel: 'email',
+        method: 'link',
+        maskedEmail: row.target_masked,
+        verification: {
+          emailVerified: Boolean(upd.rows[0].email_verified_at),
+          phoneVerified: Boolean(upd.rows[0].phone_verified_at),
+        },
+      };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async function verifyRegistrationOtp(accountId, body, meta = {}) {
@@ -781,11 +1054,17 @@ export function createProfessionalsService({
         throw httpError(409, 'ALREADY_SUBMITTED', `Application is already in stage "${acc.verification_stage}".`);
       }
 
-      if (clean.personal && clean.personal.phoneE164 !== acc.phone_e164) {
+      if (clean.personal?.email && acc.email && clean.personal.email !== String(acc.email).toLowerCase()) {
+        throw httpError(400, 'EMAIL_CHANGED_REVERIFY', 'Email address changed — save Step 1 and re-verify your email first.');
+      }
+      if (clean.personal?.phoneE164 && acc.phone_e164 && clean.personal.phoneE164 !== acc.phone_e164 && acc.phone_verified_at) {
         throw httpError(400, 'PHONE_CHANGED_REVERIFY', 'Mobile number changed — save Step 1 and re-verify via OTP first.');
       }
-      if (!acc.phone_verified_at) {
-        throw httpError(400, 'PHONE_NOT_VERIFIED', 'Verify your mobile number via 6-digit OTP before submitting.');
+      if (!acc.email) {
+        throw httpError(400, 'EMAIL_REQUIRED', 'An email address is required and must be verified before submitting.');
+      }
+      if (!acc.email_verified_at) {
+        throw httpError(400, 'EMAIL_NOT_VERIFIED', 'Verify your email address via the 6-digit code or verification link before submitting.');
       }
 
       // Check uploaded KYC document completeness
@@ -1052,8 +1331,9 @@ export function createProfessionalsService({
         estimatedSlaHours: '24–48 business hours',
         statutoryLookupQueue: clean.practice.statutoryGroup,
         emailVerified: Boolean(acc.email_verified_at),
+        phoneVerified: Boolean(acc.phone_verified_at),
         capabilities: capabilitiesForStage('submitted'),
-        loginHint: `Use Temporary Login ID "${codes.provisionalCode}", your mobile number, or your email with OTP to sign in.`,
+        loginHint: `Use Temporary Login ID "${codes.provisionalCode}", your verified email, or your mobile number with OTP to sign in.`,
       };
 
       folderName = buildPractitionerFolderName(finalLegalName, accountId);
@@ -1064,8 +1344,8 @@ export function createProfessionalsService({
         provisionalCode: codes.provisionalCode,
         submittedAtIso,
         fullLegalName: finalLegalName,
-        maskedPhone: maskPhone(acc.phone_e164),
-        maskedEmail: maskEmail(acc.email),
+        maskedPhone: acc.phone_e164 ? maskPhone(acc.phone_e164) : null,
+        maskedEmail: acc.email ? maskEmail(acc.email) : null,
         category: clean.practice.category,
         qualification: clean.practice.qualification,
         university: clean.practice.university,
@@ -1369,7 +1649,7 @@ export function createProfessionalsService({
       throw httpError(403, 'ACCOUNT_INACTIVE', `Account is ${acc.status}. Contact support@psycbridge.in.`);
     }
 
-    const channel = parsed.preferredChannel || (acc.phone_e164 ? 'phone' : 'email');
+    const channel = parsed.preferredChannel || (acc.email ? 'email' : 'phone');
     const target = channel === 'phone' ? acc.phone_e164 : acc.email;
     if (!target) {
       throw httpError(400, 'CONTACT_NOT_PROVIDED', `No ${channel} is registered on this account.`);
@@ -1401,7 +1681,7 @@ export function createProfessionalsService({
       throw httpError(403, 'ACCOUNT_INACTIVE', `Account is ${acc.status}.`);
     }
 
-    const channel = parsed.preferredChannel || (acc.phone_e164 ? 'phone' : 'email');
+    const channel = parsed.preferredChannel || (acc.email ? 'email' : 'phone');
     const target = channel === 'phone' ? acc.phone_e164 : acc.email;
     await assertAndConsumeOtp({ purpose: 'login', target, accountId: acc.id, code });
 
@@ -1454,7 +1734,7 @@ export function createProfessionalsService({
          JOIN accounts a ON a.id = s.account_id
          LEFT JOIN practitioner_profiles p ON p.account_id = a.id
          WHERE s.refresh_token_sha256 = $1
-         FOR UPDATE`,
+         FOR UPDATE OF s, a`,
         [tokenHash],
       );
       if (res.rowCount === 0) {
@@ -1542,6 +1822,7 @@ export function createProfessionalsService({
     upsertPersonalDraft,
     sendRegistrationOtp,
     verifyRegistrationOtp,
+    verifyEmailByLinkToken,
     getDraft,
     precheckLicense,
     uploadDocument,

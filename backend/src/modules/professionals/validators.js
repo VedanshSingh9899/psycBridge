@@ -125,7 +125,7 @@ function parseGeoCoords(raw, rawLat, rawLng) {
   return { geoLat: Number(lat.toFixed(5)), geoLng: Number(lng.toFixed(5)) };
 }
 
-function validateStringList(raw, allowSet, { min = 0, max = 20, label = 'items' }) {
+function validateStringList(raw, allowSet, { min = 0, max = 20, label = 'items', allowCustom = false }) {
   if (raw == null) {
     return min > 0 ? { error: `Select at least ${min} ${label}.` } : { value: [] };
   }
@@ -133,9 +133,11 @@ function validateStringList(raw, allowSet, { min = 0, max = 20, label = 'items' 
     return { error: `${label} must be an array.` };
   }
   const unique = [...new Set(raw.map((x) => asTrimmedString(x, 80)).filter(Boolean))];
-  const invalid = unique.filter((x) => !allowSet.has(x));
-  if (invalid.length > 0) {
-    return { error: `Unsupported ${label}: ${invalid.slice(0, 3).join(', ')}.` };
+  if (!allowCustom) {
+    const invalid = unique.filter((x) => !allowSet.has(x));
+    if (invalid.length > 0) {
+      return { error: `Unsupported ${label}: ${invalid.slice(0, 3).join(', ')}.` };
+    }
   }
   if (unique.length < min) {
     return { error: `Select at least ${min} ${label}.` };
@@ -178,14 +180,28 @@ export function validatePersonalStep(body = {}) {
     fields.city = 'City / base location is required (min 2 characters).';
   }
 
-  const email = normalizeEmail(src.email);
-  if (!email) {
-    fields.email = 'A valid email address is required.';
+  const rawEmail = asNullableString(src.email, 255);
+  const rawPhone = asNullableString(src.phone, 32);
+
+  let email = null;
+  if (rawEmail) {
+    email = normalizeEmail(rawEmail);
+    if (!email) {
+      fields.email = 'Enter a valid email address.';
+    }
   }
 
-  const phoneE164 = normalizeIndianPhone(src.phone);
-  if (!phoneE164) {
-    fields.phone = 'A valid 10-digit Indian mobile number starting with 6–9 is required.';
+  let phoneE164 = null;
+  if (rawPhone) {
+    phoneE164 = normalizeIndianPhone(rawPhone);
+    if (!phoneE164) {
+      fields.phone = 'Enter a valid 10-digit Indian mobile number starting with 6–9.';
+    }
+  }
+
+  // Allow starting registration with email OR phone (or both); email verification is mandatory before submit.
+  if (!rawEmail && !rawPhone) {
+    fields.email = 'Provide at least an email address or a 10-digit Indian mobile number.';
   }
 
   const publicAlias = asNullableString(src.publicAlias, 60);
@@ -226,6 +242,32 @@ export function validateOtpChannel(body = {}) {
     });
   }
   return channel;
+}
+
+export function validateOtpSendBody(body = {}) {
+  const channel = validateOtpChannel(body);
+  const rawEmail = asNullableString(body?.email, 255);
+  const rawPhone = asNullableString(body?.phone, 32);
+  let email = null;
+  let phoneE164 = null;
+
+  if (rawEmail) {
+    email = normalizeEmail(rawEmail);
+    if (!email) {
+      throw httpError(400, 'VALIDATION_ERROR', 'Enter a valid email address.', {
+        fields: { email: 'Enter a valid email address.' },
+      });
+    }
+  }
+  if (rawPhone) {
+    phoneE164 = normalizeIndianPhone(rawPhone);
+    if (!phoneE164) {
+      throw httpError(400, 'VALIDATION_ERROR', 'Enter a valid 10-digit Indian mobile number starting with 6–9.', {
+        fields: { phone: 'Enter a valid 10-digit Indian mobile number.' },
+      });
+    }
+  }
+  return { channel, email, phoneE164 };
 }
 
 export function validateOtpCode(rawCode) {
@@ -368,10 +410,10 @@ export function validateSubmitPayload(body = {}) {
     fields['practice.licenseNo'] = 'If provided, NCAHP / Allied council ID must be at least 4 characters.';
   }
 
-  const langsCheck = validateStringList(p.languages, LANGUAGES, { min: 1, max: 20, label: 'languages' });
+  const langsCheck = validateStringList(p.languages, LANGUAGES, { min: 1, max: 20, label: 'languages', allowCustom: true });
   if (langsCheck.error) fields['practice.languages'] = langsCheck.error;
 
-  const focusCheck = validateStringList(p.focusAreas, FOCUS_AREAS, { min: 1, max: 8, label: 'focus areas' });
+  const focusCheck = validateStringList(p.focusAreas, FOCUS_AREAS, { min: 1, max: 8, label: 'focus areas', allowCustom: true });
   if (focusCheck.error) fields['practice.focusAreas'] = focusCheck.error;
 
   const approachesCheck = validateStringList(p.therapeuticApproaches, THERAPEUTIC_APPROACHES, {
@@ -386,7 +428,8 @@ export function validateSubmitPayload(body = {}) {
     fields['practice.modality'] = 'Select a valid consultation mode.';
   }
 
-  const sessionFeeInr = Number.parseInt(String(p.sessionFeeInr ?? ''), 10);
+  const rawFee = p.sessionFeeInr === undefined || p.sessionFeeInr === null || p.sessionFeeInr === '' ? 0 : p.sessionFeeInr;
+  const sessionFeeInr = Number.parseInt(String(rawFee), 10);
   if (Number.isNaN(sessionFeeInr) || sessionFeeInr < 0 || sessionFeeInr > 20000) {
     fields['practice.sessionFeeInr'] = 'Session fee must be between ₹0 and ₹20,000.';
   }
